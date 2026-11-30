@@ -10,3 +10,6 @@ export * from './cpf.js';
 export * from './parties.js';
 export * from './renavam.js';
 export * from './vehicles.js';
+export * from './money.js';
+export * from './nfe-key.js';
+export * from './stock.js';

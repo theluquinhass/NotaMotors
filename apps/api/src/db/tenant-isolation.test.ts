@@ -4,8 +4,11 @@ import { Browser, fakeChassis, fakeSignup, startApi, type TestApi } from '../../
 import { createDatabase, type Database } from './client.js';
 import { asPgError } from './errors.js';
 import {
+  acquisitions,
   memberships,
   parties,
+  statusEvents,
+  stockEntries,
   storeTaxRegimes,
   stores,
   subscriptions,
@@ -14,6 +17,7 @@ import {
 import { withTenant } from './tenant.js';
 
 const PG_INSUFFICIENT_PRIVILEGE = '42501';
+const PG_FOREIGN_KEY_VIOLATION = '23503';
 
 const fakeVehicle = () => ({
   category: 'car' as const,
@@ -36,6 +40,7 @@ describe('tenant isolation (RLS)', () => {
   let storeA: string;
   let storeB: string;
   let userA: string;
+  let vehicleB: string;
 
   beforeAll(async () => {
     api = await startApi();
@@ -54,8 +59,31 @@ describe('tenant isolation (RLS)', () => {
         await tx
           .insert(storeTaxRegimes)
           .values({ storeId, regime: 'simples', validFrom: '2026-01-01' });
-        await tx.insert(parties).values({ storeId, kind: 'person', name: 'Pessoa fictícia' });
-        await tx.insert(vehicles).values({ ...fakeVehicle(), storeId });
+        const [party] = await tx
+          .insert(parties)
+          .values({ storeId, kind: 'person', name: 'Pessoa fictícia' })
+          .returning();
+        const [vehicle] = await tx
+          .insert(vehicles)
+          .values({ ...fakeVehicle(), storeId })
+          .returning();
+        const [entry] = await tx
+          .insert(stockEntries)
+          .values({ storeId, vehicleId: vehicle!.id, entryDate: '2026-11-01', entryKm: 0 })
+          .returning();
+        await tx.insert(acquisitions).values({
+          storeId,
+          stockEntryId: entry!.id,
+          kind: 'purchase',
+          sellerPartyId: party!.id,
+          sellerFiscalType: 'person',
+          acquiredOn: '2026-11-01',
+          amount: '1000.00',
+        });
+        await tx
+          .insert(statusEvents)
+          .values({ storeId, stockEntryId: entry!.id, toStatus: 'available' });
+        if (storeId === storeB) vehicleB = vehicle!.id;
       });
     }
   });
@@ -83,6 +111,9 @@ describe('tenant isolation (RLS)', () => {
       expect(await tx.select().from(memberships)).toEqual([]);
       expect(await tx.select().from(parties)).toEqual([]);
       expect(await tx.select().from(vehicles)).toEqual([]);
+      expect(await tx.select().from(stockEntries)).toEqual([]);
+      expect(await tx.select().from(acquisitions)).toEqual([]);
+      expect(await tx.select().from(statusEvents)).toEqual([]);
     });
     // Fora de transação nenhuma, também nada.
     expect(await app.select().from(stores)).toEqual([]);
@@ -96,6 +127,9 @@ describe('tenant isolation (RLS)', () => {
       expect((await tx.select().from(memberships)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(parties)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(vehicles)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(stockEntries)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(acquisitions)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(statusEvents)).map((r) => r.storeId)).toEqual([storeA]);
     });
   });
 
@@ -173,6 +207,21 @@ describe('tenant isolation (RLS)', () => {
         .returning();
       expect(updated).toEqual([]);
     });
+  });
+
+  it('store A cannot put a store B vehicle in its own stock', async () => {
+    let error: unknown;
+    try {
+      // A FK composta (store_id, vehicle_id) não encontra o veículo da loja B na loja A.
+      await asA((tx) =>
+        tx
+          .insert(stockEntries)
+          .values({ storeId: storeA, vehicleId: vehicleB, entryDate: '2026-11-01', entryKm: 0 }),
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(asPgError(error).code).toBe(PG_FOREIGN_KEY_VIOLATION);
   });
 
   it('store A cannot add itself to store B', async () => {

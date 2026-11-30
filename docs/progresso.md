@@ -1,5 +1,31 @@
 # Progresso
 
+## 30/11/2026 · Sessão 11 · Bloco Estoque
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Feito**
+
+- Esquema aprovado (migração `0006_stock`, RLS nas três tabelas na mesma migração):
+  - `stock_entries`: status (`available`, `reserved`, `sold`), data e km de entrada, `asking_price` (preço anunciado, novo), reserva (pessoa e prazo, só quando reservado). Uma entrada aberta por veículo (índice único parcial); vendido pode voltar ao estoque numa entrada nova.
+  - `acquisitions`: compra ou troca, uma por entrada; vendedor + cópia do tipo fiscal (`person`, `mei`, `company_simples`, `company_regular`); data, valor, nota de entrada (chave, número, série, emitente); `presumed_credit_amount` nulo e `presumed_credit_validated` falso. Arquivo da nota aguarda S3.
+  - `status_events`: histórico; a API só tem `INSERT`/`SELECT` (sem `UPDATE`/`DELETE`).
+  - FKs compostas `(store_id, id)` para veículo, vendedor e reserva.
+- `packages/shared`: `Money` (centavos inteiros; conversão de/para NUMERIC por texto; `parseBrl`, `formatBrl`), chave de acesso da NF-e (dígito verificador conferido com o exemplo do Manual de Orientação do Contribuinte), `sellerFiscalType`, `stockPurchaseInputSchema` (aceita valor digitado em reais ou centavos, idempotente entre front e API).
+- API: `POST /api/stock/purchases` (numa transação: veículo novo ou existente, entrada, compra e primeiro evento), `GET /api/stock` (padrão: em estoque; filtros `available`, `reserved`, `sold`, `all`; busca pelo veículo), `GET /api/stock/:id` (com histórico).
+  - 422 no campo certo: vendedor sem CPF/CNPJ, PJ sem regime, vendedor ou veículo de outra loja, datas no futuro (dia de hoje em São Paulo pelo relógio do banco).
+  - 409: veículo já no estoque; chassi/RENAVAM repetido ao cadastrar junto.
+- Busca e conversão de veículo extraídas (`vehicleSearchFilter`, `toVehicleResponse`) para o estoque reaproveitar.
+- Testes: 4 de dinheiro, 2 da chave NF-e, 7 do schema de compra, 13 e2e (inclusive isolamento e histórico imutável), bloco novo no teste de RLS (inclui FK composta impedindo usar veículo de outra loja).
+
+**Em aberto (perguntar)**
+
+- Vendedor (papel `seller`) deve ver o valor de compra e o custo do veículo? Hoje vê.
+
+**Próximo passo (sessão 12)**
+
+Telas do estoque: lista com filtro de status e busca, entrada por compra (escolher vendedor e veículo existente ou cadastrar junto), detalhe com histórico. Reservar e liberar reserva (API + tela, com evento no histórico). Ajustar `applyServerErrors` para mostrar `fields` também no 422.
+
 ## 30/11/2026 · Sessão 10 · Bloco Cadastros
 
 **Horas:** ≈ 1,5 h (ajustar com o tempo real)

@@ -2,7 +2,7 @@
 
 SaaS para quem vende veículos (seminovos, concessionárias 0 km e lojas de motos): estoque, vendas, métricas e NF-e nas regras da reforma tributária. Diferencial proposto: formalização guiada.
 
-Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos); próximo: Estoque (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
+Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque em andamento: esquema e API de entrada por compra prontos; faltam telas, reserva e custos de preparação (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
 
 ## Comandos
 
@@ -86,10 +86,10 @@ Loja sem cadastro fiscal completo usa estoque e vendas, mas não emite nota.
 - `subscriptions` (uma por loja): `status` (`trialing` | `active` | `past_due` | `canceled`), `trial_ends_at`, `current_period_end`, `manual_grant` (loja piloto), campos do gateway nulos até o marco 2.
 - `parties` (pronta, migração `0004`): clientes e fornecedores na mesma tabela, sem marcação de papel (o papel vem do uso). PF/PJ, CPF ou CNPJ opcional e único por loja, nome/razão social, nome fantasia, MEI, regime da PJ (copiado na compra), IE, contato, endereço com código IBGE. Sem exclusão.
 - `vehicles` (pronta, migração `0005`): identidade física (chassi, RENAVAM, placa, marca, modelo, versão, anos, cor, combustível, `category`). Chassi obrigatório (17 caracteres) e único por loja; RENAVAM e placa opcionais (0 km), RENAVAM único por loja. Combustível com lista própria (código da NF-e no marco 2). Sem exclusão.
-- `stock_entries`: cada passagem do veículo pelo estoque (status, reserva, data e km de entrada).
-- `acquisitions`: compra ou troca; vendedor + cópia do tipo fiscal do vendedor na data (PF, MEI, PJ Simples, PJ regular); valor; nota de entrada (chave, número, série, emitente, arquivo). `presumed_credit_amount` nulo e marcado como não validado.
+- `stock_entries` (pronta, migração `0006`): cada passagem do veículo pelo estoque (status, reserva com pessoa e prazo, data e km de entrada, `asking_price` opcional). Uma entrada aberta (não vendida) por veículo.
+- `acquisitions` (pronta, `0006`): compra ou troca, uma por entrada; vendedor + cópia do tipo fiscal do vendedor na data (PF, MEI, PJ Simples, PJ regular); valor; nota de entrada (chave, número, série, emitente; arquivo quando houver S3). Vendedor sem CPF/CNPJ ou PJ sem regime → 422. `presumed_credit_amount` nulo e `presumed_credit_validated` falso.
 - `preparation_costs`: custos que somam ao veículo.
-- `status_events`: histórico de status da entrada de estoque.
+- `status_events` (pronta, `0006`): histórico de status da entrada de estoque. Só cresce: a API não tem `UPDATE`/`DELETE`.
 - `sales`: entrada de estoque, comprador, vendedor, data, preço, status (`draft` | `confirmed` | `cancelled`), `external_invoice_key` (nota emitida fora até o marco 2). No máximo uma venda confirmada por entrada de estoque.
 - `sale_payments`: forma (pix, dinheiro, financiamento, cartão, transferência, `trade_in`) e valor; `trade_in` aponta para uma nova `acquisition`.
 - `files`: referência a objetos no S3.
@@ -149,7 +149,7 @@ Em aberto (perguntar antes de implementar): gateway de pagamento; preço (propos
 
 ## Regras de engenharia
 
-- Dinheiro nunca em float: `NUMERIC(14,2)` no banco; centavos inteiros no código (tipo `Money`), conversão só na camada de repositório.
+- Dinheiro nunca em float: `NUMERIC(14,2)` no banco; centavos inteiros no código (tipo `Money` em `packages/shared/src/money.ts`), conversão só na camada de repositório (`moneyFromDecimal`/`moneyToDecimal`).
 - Todo dado pertence a uma loja. Toda consulta filtra pela loja do usuário autenticado, e o RLS do Postgres bloqueia o resto. Cada recurso novo tem teste provando que uma loja não acessa dados de outra.
 - Regras fiscais ficam em `packages/fiscal`, por estado, regime e data de vigência. Alíquotas e códigos em tabelas com vigência, nunca fixos no código.
 - A API fiscal (candidatas: Focus NFe e NFE.io, ainda não testadas) fica atrás da interface `EmissorFiscal`. A emissão é idempotente: a mesma venda nunca gera duas notas.

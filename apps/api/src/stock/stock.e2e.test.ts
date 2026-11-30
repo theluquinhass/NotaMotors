@@ -1,0 +1,345 @@
+import type {
+  PartyResponse,
+  StockEntryDetailResponse,
+  StockListResponse,
+  VehicleResponse,
+} from '@notamotors/shared';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  fakeChassis,
+  fakeCnpj,
+  fakeCpf,
+  signedUpOwner,
+  startApi,
+  type TestApi,
+} from '../../test/http.js';
+import { createDatabase, type Database } from '../db/client.js';
+import { acquisitions, statusEvents, stockEntries, vehicles } from '../db/schema/index.js';
+import { withTenant } from '../db/tenant.js';
+
+interface ErrorBody {
+  message: string;
+  fields?: Record<string, string[]>;
+}
+
+type Owner = Awaited<ReturnType<typeof signedUpOwner>>;
+type Browser = Owner['browser'];
+
+describe('stock (purchase entry)', () => {
+  let api: TestApi;
+  let admin: Database;
+  let app: Database; // papel da API, sujeito ao RLS
+
+  beforeAll(async () => {
+    api = await startApi();
+    admin = createDatabase(process.env.DATABASE_ADMIN_URL ?? '');
+    app = createDatabase(process.env.DATABASE_URL ?? '');
+  });
+
+  afterAll(async () => {
+    await api.close();
+    await admin.$client.end();
+    await app.$client.end();
+  });
+
+  // Dados fictícios (LGPD).
+  async function seller(browser: Browser, overrides: Record<string, unknown> = {}) {
+    const res = await browser.post('/parties', {
+      kind: 'person',
+      document: await fakeCpf(),
+      name: 'Vendedor Fictício',
+      ...overrides,
+    });
+    return (await res.json()) as PartyResponse;
+  }
+
+  const newVehicle = (overrides: Record<string, unknown> = {}) => ({
+    category: 'car',
+    chassis: fakeChassis(),
+    plate: 'TST1A23',
+    brand: 'Volkswagen',
+    model: 'Gol',
+    manufactureYear: 2019,
+    modelYear: 2020,
+    ...overrides,
+  });
+
+  async function purchase(browser: Browser, body: Record<string, unknown>) {
+    const res = await browser.post('/stock/purchases', {
+      acquiredOn: '2026-11-20',
+      entryDate: '2026-11-21',
+      entryKm: 52000,
+      amount: '45.000,50',
+      ...body,
+    });
+    return { res, json: (await res.json()) as StockEntryDetailResponse & ErrorBody };
+  }
+
+  it('creates vehicle, stock entry, purchase and first history event in one go', async () => {
+    const { browser, storeId } = await signedUpOwner(api.baseUrl);
+    const s = await seller(browser);
+    const { res, json } = await purchase(browser, {
+      sellerPartyId: s.id,
+      vehicle: newVehicle({ model: 'Gol Compra' }),
+      askingPrice: 5_290_000,
+      invoiceKey: '52060433009911002506550120000007800267301615',
+      invoiceNumber: '780',
+      invoiceSeries: '1',
+      invoiceIssuer: 'store',
+    });
+
+    expect(res.status).toBe(201);
+    expect(json).toMatchObject({
+      status: 'available',
+      entryDate: '2026-11-21',
+      entryKm: 52000,
+      askingPrice: 5_290_000,
+      reservedParty: null,
+      vehicle: { model: 'Gol Compra' },
+      acquisition: {
+        kind: 'purchase',
+        seller: { id: s.id, name: 'Vendedor Fictício' },
+        sellerFiscalType: 'person',
+        acquiredOn: '2026-11-20',
+        amount: 4_500_050,
+        invoiceKey: '52060433009911002506550120000007800267301615',
+        invoiceIssuer: 'store',
+        presumedCreditAmount: null,
+        presumedCreditValidated: false,
+      },
+    });
+    expect(json.events).toEqual([
+      expect.objectContaining({
+        fromStatus: null,
+        toStatus: 'available',
+        note: 'Entrada por compra',
+      }),
+    ]);
+
+    // Dinheiro gravado como NUMERIC exato.
+    const [acq] = await admin
+      .select()
+      .from(acquisitions)
+      .where(eq(acquisitions.id, json.acquisition!.id));
+    expect(acq!).toMatchObject({ storeId, amount: '45000.50' });
+  });
+
+  it('uses an already registered vehicle', async () => {
+    const { browser } = await signedUpOwner(api.baseUrl);
+    const s = await seller(browser);
+    const v = (await (await browser.post('/vehicles', newVehicle())).json()) as VehicleResponse;
+    const { res, json } = await purchase(browser, { sellerPartyId: s.id, vehicleId: v.id });
+    expect(res.status).toBe(201);
+    expect(json.vehicle.id).toBe(v.id);
+  });
+
+  it('copies the seller fiscal type at the purchase date', async () => {
+    const { browser } = await signedUpOwner(api.baseUrl);
+    const company = await seller(browser, {
+      kind: 'company',
+      document: await fakeCnpj(),
+      name: 'Revenda Fictícia Ltda',
+      companyTaxRegime: 'regular',
+    });
+    const { json } = await purchase(browser, { sellerPartyId: company.id, vehicle: newVehicle() });
+    expect(json.acquisition!.sellerFiscalType).toBe('company_regular');
+
+    // Mudar o regime depois não muda a compra.
+    await browser.request('PUT', `/parties/${company.id}`, {
+      kind: 'company',
+      document: company.document,
+      name: company.name,
+      companyTaxRegime: 'simples',
+    });
+    const again = (await (
+      await browser.get(`/stock/${json.id}`)
+    ).json()) as StockEntryDetailResponse;
+    expect(again.acquisition!.sellerFiscalType).toBe('company_regular');
+  });
+
+  it('refuses a seller without document or a company without regime (422)', async () => {
+    const { browser } = await signedUpOwner(api.baseUrl);
+    const noDoc = await seller(browser, { document: null });
+    const a = await purchase(browser, { sellerPartyId: noDoc.id, vehicle: newVehicle() });
+    expect(a.res.status).toBe(422);
+    expect(a.json.fields?.sellerPartyId).toEqual([
+      'Complete o CPF/CNPJ do vendedor antes de registrar a compra',
+    ]);
+
+    const noRegime = await seller(browser, { kind: 'company', document: await fakeCnpj() });
+    const b = await purchase(browser, { sellerPartyId: noRegime.id, vehicle: newVehicle() });
+    expect(b.res.status).toBe(422);
+    expect(b.json.fields?.sellerPartyId?.[0]).toMatch(/regime tributário/);
+
+    // Nada foi gravado: nem o veículo novo.
+    const list = (await (await browser.get('/vehicles')).json()) as { total: number };
+    expect(list.total).toBe(0);
+  });
+
+  it('refuses future dates using the database clock', async () => {
+    const { browser } = await signedUpOwner(api.baseUrl);
+    const s = await seller(browser);
+    const { res, json } = await purchase(browser, {
+      sellerPartyId: s.id,
+      vehicle: newVehicle(),
+      acquiredOn: '2099-01-01',
+      entryDate: '2099-01-01',
+    });
+    expect(res.status).toBe(422);
+    expect(json.fields?.acquiredOn).toEqual(['A data da compra não pode ser no futuro']);
+  });
+
+  it('refuses a vehicle that is already in stock, and a duplicate chassis', async () => {
+    const { browser } = await signedUpOwner(api.baseUrl);
+    const s = await seller(browser);
+    const vehicle = newVehicle();
+    const first = await purchase(browser, { sellerPartyId: s.id, vehicle });
+    expect(first.res.status).toBe(201);
+
+    const again = await purchase(browser, {
+      sellerPartyId: s.id,
+      vehicleId: first.json.vehicle.id,
+    });
+    expect(again.res.status).toBe(409);
+    expect(again.json.message).toBe('Este veículo já está no estoque');
+
+    const dupChassis = await purchase(browser, { sellerPartyId: s.id, vehicle });
+    expect(dupChassis.res.status).toBe(409);
+    expect(dupChassis.json.message).toBe('Já existe um veículo com este chassi nesta loja');
+  });
+
+  it('validates the body with Portuguese messages (400)', async () => {
+    const { browser } = await signedUpOwner(api.baseUrl);
+    const s = await seller(browser);
+    const { res, json } = await purchase(browser, {
+      sellerPartyId: s.id,
+      vehicle: newVehicle(),
+      amount: '0',
+      entryKm: -1,
+      invoiceKey: '123',
+    });
+    expect(res.status).toBe(400);
+    expect(json.fields).toMatchObject({
+      amount: ['Informe o valor da compra'],
+      entryKm: ['Quilometragem inválida'],
+      invoiceKey: ['Chave da nota inválida (44 números)'],
+    });
+  });
+
+  it('lists open entries by default, filters by status and searches by vehicle', async () => {
+    const { browser, storeId, userId } = await signedUpOwner(api.baseUrl);
+    const s = await seller(browser);
+    const gol = await purchase(browser, {
+      sellerPartyId: s.id,
+      vehicle: newVehicle({ model: 'Gol' }),
+      acquiredOn: '2026-11-01',
+      entryDate: '2026-11-01',
+    });
+    await purchase(browser, {
+      sellerPartyId: s.id,
+      vehicle: newVehicle({ brand: 'Fiat', model: 'Uno', plate: 'UNO1234' }),
+    });
+    // Simula a venda (bloco Vendas): a entrada do Gol sai do estoque.
+    await withTenant(app, { storeId, userId }, (tx) =>
+      tx.update(stockEntries).set({ status: 'sold' }).where(eq(stockEntries.id, gol.json.id)),
+    );
+
+    const open = (await (await browser.get('/stock')).json()) as StockListResponse;
+    expect(open.items.map((e) => e.vehicle.model)).toEqual(['Uno']);
+    expect(open.items[0]!.acquisition!.amount).toBe(4_500_050);
+
+    const sold = (await (await browser.get('/stock?status=sold')).json()) as StockListResponse;
+    expect(sold.items.map((e) => e.vehicle.model)).toEqual(['Gol']);
+
+    const all = (await (await browser.get('/stock?status=all')).json()) as StockListResponse;
+    expect(all.items.map((e) => e.vehicle.model)).toEqual(['Uno', 'Gol']);
+
+    const byPlate = (await (
+      await browser.get('/stock?status=all&q=uno-1')
+    ).json()) as StockListResponse;
+    expect(byPlate.items.map((e) => e.vehicle.model)).toEqual(['Uno']);
+    expect(byPlate.total).toBe(1);
+  });
+
+  it('a vehicle sold can come back to stock (new entry)', async () => {
+    const { browser, storeId, userId } = await signedUpOwner(api.baseUrl);
+    const s = await seller(browser);
+    const first = await purchase(browser, { sellerPartyId: s.id, vehicle: newVehicle() });
+    await withTenant(app, { storeId, userId }, (tx) =>
+      tx.update(stockEntries).set({ status: 'sold' }).where(eq(stockEntries.id, first.json.id)),
+    );
+    const back = await purchase(browser, { sellerPartyId: s.id, vehicleId: first.json.vehicle.id });
+    expect(back.res.status).toBe(201);
+    expect(back.json.id).not.toBe(first.json.id);
+  });
+
+  it('the status history only grows: the API role cannot change or delete events', async () => {
+    const { browser, storeId, userId } = await signedUpOwner(api.baseUrl);
+    const s = await seller(browser);
+    const { json } = await purchase(browser, { sellerPartyId: s.id, vehicle: newVehicle() });
+
+    for (const attempt of [
+      () =>
+        withTenant(app, { storeId, userId }, (tx) =>
+          tx.update(statusEvents).set({ note: 'x' }).where(eq(statusEvents.stockEntryId, json.id)),
+        ),
+      () =>
+        withTenant(app, { storeId, userId }, (tx) =>
+          tx.delete(statusEvents).where(eq(statusEvents.stockEntryId, json.id)),
+        ),
+    ]) {
+      await expect(attempt()).rejects.toThrow();
+    }
+    const rows = await admin
+      .select()
+      .from(statusEvents)
+      .where(eq(statusEvents.stockEntryId, json.id));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('answers 404 for an unknown or malformed id', async () => {
+    const { browser } = await signedUpOwner(api.baseUrl);
+    expect((await browser.get('/stock/01a21cdf-8354-7899-b050-eac7627aff25')).status).toBe(404);
+    expect((await browser.get('/stock/nao-e-um-id')).status).toBe(404);
+  });
+
+  describe('isolation between stores', () => {
+    it('store B cannot list or read store A stock, nor buy using store A seller or vehicle', async () => {
+      const a = await signedUpOwner(api.baseUrl);
+      const b = await signedUpOwner(api.baseUrl);
+      const sellerA = await seller(a.browser);
+      const { json: entryA } = await purchase(a.browser, {
+        sellerPartyId: sellerA.id,
+        vehicle: newVehicle(),
+      });
+
+      const listB = (await (await b.browser.get('/stock?status=all')).json()) as StockListResponse;
+      expect(listB).toMatchObject({ items: [], total: 0 });
+      expect((await b.browser.get(`/stock/${entryA.id}`)).status).toBe(404);
+
+      const sellerB = await seller(b.browser);
+      const withSellerA = await purchase(b.browser, {
+        sellerPartyId: sellerA.id,
+        vehicle: newVehicle(),
+      });
+      expect(withSellerA.res.status).toBe(422);
+      expect(withSellerA.json.fields?.sellerPartyId).toEqual(['Vendedor não encontrado']);
+
+      const withVehicleA = await purchase(b.browser, {
+        sellerPartyId: sellerB.id,
+        vehicleId: entryA.vehicle.id,
+      });
+      expect(withVehicleA.res.status).toBe(422);
+      expect(withVehicleA.json.fields?.vehicleId).toEqual(['Veículo não encontrado']);
+
+      const rows = await admin.select().from(vehicles).where(eq(vehicles.storeId, b.storeId));
+      expect(rows).toHaveLength(0);
+    });
+  });
+
+  it('requires login', async () => {
+    const res = await fetch(`${api.baseUrl}/stock`);
+    expect(res.status).toBe(401);
+  });
+});

@@ -1,0 +1,245 @@
+import { z } from 'zod';
+import { isMoney, parseBrl, type Money } from './money.js';
+import { isValidNfeKey, normalizeNfeKey } from './nfe-key.js';
+import type { PartyResponse } from './parties.js';
+import type { TaxRegime } from './store-fiscal.js';
+import { vehicleInputSchema, type VehicleResponse } from './vehicles.js';
+
+export const STOCK_STATUSES = ['available', 'reserved', 'sold'] as const;
+export type StockStatus = (typeof STOCK_STATUSES)[number];
+
+export const STOCK_STATUS_LABELS: Record<StockStatus, string> = {
+  available: 'Disponível',
+  reserved: 'Reservado',
+  sold: 'Vendido',
+};
+
+export const ACQUISITION_KINDS = ['purchase', 'trade_in'] as const;
+export type AcquisitionKind = (typeof ACQUISITION_KINDS)[number];
+
+/** Tipo fiscal do vendedor, copiado na data da compra (base do crédito presumido a partir de 2027). */
+export const SELLER_FISCAL_TYPES = ['person', 'mei', 'company_simples', 'company_regular'] as const;
+export type SellerFiscalType = (typeof SELLER_FISCAL_TYPES)[number];
+
+export const SELLER_FISCAL_TYPE_LABELS: Record<SellerFiscalType, string> = {
+  person: 'Pessoa física',
+  mei: 'MEI',
+  company_simples: 'PJ do Simples Nacional',
+  company_regular: 'PJ do regime regular',
+};
+
+/** Quem emitiu a nota de entrada: a própria loja (compra de PF) ou o vendedor (PJ). */
+export const INVOICE_ISSUERS = ['store', 'seller'] as const;
+export type InvoiceIssuer = (typeof INVOICE_ISSUERS)[number];
+
+export const INVOICE_ISSUER_LABELS: Record<InvoiceIssuer, string> = {
+  store: 'Emitida pela loja',
+  seller: 'Emitida pelo vendedor',
+};
+
+/** Tipo fiscal do vendedor, ou o motivo pelo qual a pessoa ainda não pode vender à loja. */
+export type SellerFiscalTypeResult =
+  { ok: true; type: SellerFiscalType } | { ok: false; message: string };
+
+export function sellerFiscalType(
+  p: Pick<PartyResponse, 'kind' | 'document' | 'isMei'> & { companyTaxRegime: TaxRegime | null },
+): SellerFiscalTypeResult {
+  if (!p.document) {
+    return { ok: false, message: 'Complete o CPF/CNPJ do vendedor antes de registrar a compra' };
+  }
+  if (p.kind === 'person') return { ok: true, type: 'person' };
+  if (p.isMei) return { ok: true, type: 'mei' };
+  if (p.companyTaxRegime === 'simples') return { ok: true, type: 'company_simples' };
+  if (p.companyTaxRegime === 'regular') return { ok: true, type: 'company_regular' };
+  return {
+    ok: false,
+    message: 'Informe o regime tributário do vendedor (PJ) antes de registrar a compra',
+  };
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Data "AAAA-MM-DD" que existe no calendário. */
+export const isoDateSchema = (message: string) =>
+  z
+    .string({ error: message })
+    .regex(ISO_DATE, { error: message })
+    .refine(
+      (v) => {
+        const d = new Date(`${v}T00:00:00Z`);
+        return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+      },
+      { error: message },
+    );
+
+/**
+ * Valor em reais. Aceita texto digitado ("45.000,50") ou centavos inteiros (o que o front envia
+ * depois de validar); assim o mesmo schema serve ao formulário e à API.
+ */
+export const moneySchema = (message: string) =>
+  z.union([z.string(), z.number()], { error: message }).transform((v, ctx) => {
+    const cents = typeof v === 'number' ? v : parseBrl(v);
+    if (cents === null || !isMoney(cents)) {
+      ctx.addIssue({ code: 'custom', message });
+      return z.NEVER;
+    }
+    return cents;
+  });
+
+const positiveMoney = (message: string) =>
+  moneySchema(message).refine((v) => v > 0, { error: message });
+
+/** Valor opcional: vazio vira null; preenchido precisa ser maior que zero. */
+const optionalPositiveMoney = (message: string) =>
+  z
+    .union([z.string(), z.number()], { error: message })
+    .transform((v, ctx) => {
+      if (typeof v === 'string' && v.trim() === '') return null;
+      const cents = typeof v === 'number' ? v : parseBrl(v);
+      if (cents === null || !isMoney(cents) || cents <= 0) {
+        ctx.addIssue({ code: 'custom', message });
+        return z.NEVER;
+      }
+      return cents;
+    })
+    .nullish()
+    .transform((v) => v ?? null);
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, { error: `Máximo de ${max} caracteres` })
+    .transform((v) => (v === '' ? null : v))
+    .nullish()
+    .transform((v) => v ?? null);
+
+const uuidSchema = (message: string) =>
+  z
+    .string({ error: message })
+    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, {
+      error: message,
+    });
+
+/**
+ * Entrada no estoque por compra. O veículo é um já cadastrado (`vehicleId`) ou novo (`vehicle`),
+ * nunca os dois.
+ */
+export const stockPurchaseInputSchema = z
+  .object({
+    vehicleId: uuidSchema('Veículo inválido')
+      .nullish()
+      .transform((v) => v ?? null),
+    vehicle: vehicleInputSchema.nullish().transform((v) => v ?? null),
+    sellerPartyId: uuidSchema('Escolha o vendedor'),
+    acquiredOn: isoDateSchema('Data da compra inválida'),
+    amount: positiveMoney('Informe o valor da compra'),
+    entryDate: isoDateSchema('Data de entrada inválida'),
+    entryKm: z.coerce
+      .number<string | number>({ error: 'Quilometragem inválida' })
+      .int({ error: 'Quilometragem inválida' })
+      .min(0, { error: 'Quilometragem inválida' })
+      .max(9_999_999, { error: 'Quilometragem inválida' }),
+    askingPrice: optionalPositiveMoney('Preço anunciado inválido'),
+    invoiceKey: z
+      .string()
+      .transform(normalizeNfeKey)
+      .refine((v) => v === '' || isValidNfeKey(v), { error: 'Chave da nota inválida (44 números)' })
+      .transform((v) => (v === '' ? null : v))
+      .nullish()
+      .transform((v) => v ?? null),
+    invoiceNumber: z
+      .string()
+      .trim()
+      .regex(/^(\d{1,9})?$/, { error: 'Número da nota inválido' })
+      .transform((v) => (v === '' ? null : v))
+      .nullish()
+      .transform((v) => v ?? null),
+    invoiceSeries: z
+      .string()
+      .trim()
+      .regex(/^(\d{1,3})?$/, { error: 'Série inválida' })
+      .transform((v) => (v === '' ? null : v))
+      .nullish()
+      .transform((v) => v ?? null),
+    invoiceIssuer: z
+      .union([z.literal(''), z.enum(INVOICE_ISSUERS, { error: 'Emitente inválido' })])
+      .nullish()
+      .transform((v) => (v ? v : null)),
+    notes: optionalText(2000),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.vehicleId === !v.vehicle) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['vehicleId'],
+        message: 'Escolha um veículo cadastrado ou cadastre um novo',
+      });
+    }
+    if (v.entryDate < v.acquiredOn) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['entryDate'],
+        message: 'A entrada não pode ser antes da compra',
+      });
+    }
+  });
+
+export type StockPurchaseFormValues = z.input<typeof stockPurchaseInputSchema>;
+export type StockPurchaseInput = z.infer<typeof stockPurchaseInputSchema>;
+
+export interface AcquisitionResponse {
+  id: string;
+  kind: AcquisitionKind;
+  seller: { id: string; name: string };
+  sellerFiscalType: SellerFiscalType;
+  acquiredOn: string;
+  amount: Money;
+  invoiceKey: string | null;
+  invoiceNumber: string | null;
+  invoiceSeries: string | null;
+  invoiceIssuer: InvoiceIssuer | null;
+  /** Nunca calculado sem regra validada por contador; sempre null no marco 1. */
+  presumedCreditAmount: Money | null;
+  presumedCreditValidated: boolean;
+  notes: string | null;
+}
+
+export interface StatusEventResponse {
+  id: string;
+  fromStatus: StockStatus | null;
+  toStatus: StockStatus;
+  occurredAt: string;
+  note: string | null;
+}
+
+export interface StockEntryResponse {
+  id: string;
+  status: StockStatus;
+  entryDate: string;
+  entryKm: number;
+  askingPrice: Money | null;
+  reservedParty: { id: string; name: string } | null;
+  reservedUntil: string | null;
+  vehicle: VehicleResponse;
+  acquisition: AcquisitionResponse | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StockEntryDetailResponse extends StockEntryResponse {
+  events: StatusEventResponse[];
+}
+
+export interface StockListResponse {
+  items: StockEntryResponse[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Filtro da lista: `open` (padrão) = disponível ou reservado. */
+export const STOCK_FILTERS = ['open', 'available', 'reserved', 'sold', 'all'] as const;
+export type StockFilter = (typeof STOCK_FILTERS)[number];
+
+export const STOCK_PAGE_SIZE = 20;

@@ -7,3 +7,4 @@ export * from './store-tax-regimes.js';
 export * from './sessions.js';
 export * from './parties.js';
 export * from './vehicles.js';
+export * from './stock.js';

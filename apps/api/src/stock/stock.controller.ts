@@ -1,0 +1,55 @@
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import {
+  STOCK_FILTERS,
+  stockPurchaseInputSchema,
+  type StockEntryDetailResponse,
+  type StockFilter,
+  type StockListResponse,
+  type StockPurchaseInput,
+} from '@notamotors/shared';
+import type { AuthContext } from '../auth/auth-context.js';
+import { CurrentAuth } from '../auth/current-auth.decorator.js';
+import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { StockService } from './stock.service.js';
+
+const isStockFilter = (v: string | undefined): v is StockFilter =>
+  (STOCK_FILTERS as readonly string[]).includes(v ?? '');
+
+/** Estoque. Dono e vendedor podem dar entrada e consultar. */
+@Controller('stock')
+export class StockController {
+  constructor(private readonly stock: StockService) {}
+
+  @Get()
+  list(
+    @CurrentAuth() auth: AuthContext,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+    @Query('page') page?: string,
+  ): Promise<StockListResponse> {
+    const n = Number.parseInt(page ?? '1', 10);
+    return this.stock.list(
+      auth,
+      isStockFilter(status) ? status : 'open',
+      (q ?? '').slice(0, 100),
+      Number.isFinite(n) && n > 0 ? n : 1,
+    );
+  }
+
+  @Get(':id')
+  get(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+  ): Promise<StockEntryDetailResponse> {
+    return this.stock.get(auth, id);
+  }
+
+  @Post('purchases')
+  @HttpCode(HttpStatus.CREATED)
+  purchase(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(stockPurchaseInputSchema)) body: StockPurchaseInput,
+  ): Promise<StockEntryDetailResponse> {
+    return this.stock.purchase(auth, body);
+  }
+}

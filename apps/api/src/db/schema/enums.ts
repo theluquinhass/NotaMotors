@@ -29,3 +29,20 @@ export const vehicleFuel = pgEnum('vehicle_fuel', [
   'hybrid',
   'other',
 ]);
+
+/** Estados da entrada de estoque. `sold` só é usado pela venda. */
+export const stockStatus = pgEnum('stock_status', ['available', 'reserved', 'sold']);
+
+/** Compra direta ou veículo recebido na troca (criado pela venda). */
+export const acquisitionKind = pgEnum('acquisition_kind', ['purchase', 'trade_in']);
+
+/** Tipo fiscal do vendedor copiado na data da compra. */
+export const sellerFiscalType = pgEnum('seller_fiscal_type', [
+  'person',
+  'mei',
+  'company_simples',
+  'company_regular',
+]);
+
+/** Quem emitiu a nota de entrada. */
+export const invoiceIssuer = pgEnum('invoice_issuer', ['store', 'seller']);

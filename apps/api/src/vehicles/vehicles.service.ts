@@ -5,7 +5,7 @@ import {
   type VehicleListResponse,
   type VehicleResponse,
 } from '@notamotors/shared';
-import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import type { AuthContext } from '../auth/auth-context.js';
 import { likeLiteral } from '../common/like.js';
 import { isUuid } from '../common/uuid.js';
@@ -23,7 +23,7 @@ const DUPLICATES: Record<string, string> = {
   vehicles_store_renavam_uq: 'Já existe um veículo com este RENAVAM nesta loja',
 };
 
-function toResponse(row: VehicleRow): VehicleResponse {
+export function toVehicleResponse(row: VehicleRow): VehicleResponse {
   // storeId e createdBy não saem da API.
   return {
     id: row.id,
@@ -44,8 +44,28 @@ function toResponse(row: VehicleRow): VehicleResponse {
   };
 }
 
+/**
+ * Busca por marca, modelo ou versão (qualquer parte), início da placa ou do RENAVAM,
+ * e qualquer parte do chassi (é comum digitar o final). Usada também pelo estoque.
+ */
+export function vehicleSearchFilter(q: string): SQL | undefined {
+  const term = q.trim();
+  if (!term) return undefined;
+  const code = likeLiteral(term.replace(/[\s.-]/g, '').toUpperCase());
+  const text = `%${likeLiteral(term)}%`;
+  return or(
+    ilike(vehicles.brand, text),
+    ilike(vehicles.model, text),
+    ilike(vehicles.version, text),
+    sql`(${vehicles.brand} || ' ' || ${vehicles.model}) ilike ${text}`,
+    code ? ilike(vehicles.plate, `${code}%`) : undefined,
+    code ? ilike(vehicles.renavam, `${code}%`) : undefined,
+    code ? ilike(vehicles.chassis, `%${code}%`) : undefined,
+  );
+}
+
 /** Chassi ou RENAVAM repetido na loja → 409 com o campo certo na mensagem. */
-function rethrowDuplicate(error: unknown): never {
+export function rethrowVehicleDuplicate(error: unknown): never {
   for (const [constraint, message] of Object.entries(DUPLICATES)) {
     if (isUniqueViolation(error, constraint)) throw new ConflictException(message);
   }
@@ -56,26 +76,10 @@ function rethrowDuplicate(error: unknown): never {
 export class VehiclesService {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  /**
-   * Lista da loja, mais recentes primeiro. Busca por marca, modelo ou versão (qualquer parte),
-   * início da placa ou do RENAVAM, e qualquer parte do chassi (é comum digitar o final).
-   */
+  /** Lista da loja, mais recentes primeiro, com a busca de `vehicleSearchFilter`. */
   list(auth: AuthContext, q: string, page: number): Promise<VehicleListResponse> {
     return withTenant(this.db, auth, async (tx) => {
-      const term = q.trim();
-      const code = likeLiteral(term.replace(/[\s.-]/g, '').toUpperCase());
-      const text = `%${likeLiteral(term)}%`;
-      const filter = term
-        ? or(
-            ilike(vehicles.brand, text),
-            ilike(vehicles.model, text),
-            ilike(vehicles.version, text),
-            sql`(${vehicles.brand} || ' ' || ${vehicles.model}) ilike ${text}`,
-            code ? ilike(vehicles.plate, `${code}%`) : undefined,
-            code ? ilike(vehicles.renavam, `${code}%`) : undefined,
-            code ? ilike(vehicles.chassis, `%${code}%`) : undefined,
-          )
-        : undefined;
+      const filter = vehicleSearchFilter(q);
       const where = and(eq(vehicles.storeId, auth.storeId), filter);
 
       const [rows, [count]] = await Promise.all([
@@ -92,7 +96,12 @@ export class VehiclesService {
           .where(where),
       ]);
 
-      return { items: rows.map(toResponse), total: count!.n, page, pageSize: VEHICLES_PAGE_SIZE };
+      return {
+        items: rows.map(toVehicleResponse),
+        total: count!.n,
+        page,
+        pageSize: VEHICLES_PAGE_SIZE,
+      };
     });
   }
 
@@ -105,7 +114,7 @@ export class VehiclesService {
         .where(and(eq(vehicles.storeId, auth.storeId), eq(vehicles.id, id)))
         .limit(1);
       if (!row) throw new NotFoundException(NOT_FOUND);
-      return toResponse(row);
+      return toVehicleResponse(row);
     });
   }
 
@@ -116,10 +125,10 @@ export class VehiclesService {
           .insert(vehicles)
           .values({ ...input, storeId: auth.storeId, createdBy: auth.userId })
           .returning();
-        return toResponse(row!);
+        return toVehicleResponse(row!);
       });
     } catch (error) {
-      rethrowDuplicate(error);
+      rethrowVehicleDuplicate(error);
     }
   }
 
@@ -133,10 +142,10 @@ export class VehiclesService {
           .where(and(eq(vehicles.storeId, auth.storeId), eq(vehicles.id, id)))
           .returning();
         if (!row) throw new NotFoundException(NOT_FOUND);
-        return toResponse(row);
+        return toVehicleResponse(row);
       });
     } catch (error) {
-      rethrowDuplicate(error);
+      rethrowVehicleDuplicate(error);
     }
   }
 }
