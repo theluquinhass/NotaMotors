@@ -1,5 +1,35 @@
 # Progresso
 
+## 30/11/2026 · Sessão 12 · Bloco Estoque
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Feito**
+
+- API: `POST /api/stock/:id/reserve` (pessoa da loja, prazo e observação opcionais) e `POST /api/stock/:id/release` (corpo opcional). Troca de status só se o status atual for o esperado (duas reservas ao mesmo tempo: só uma vale), com evento no histórico na mesma transação. 409 para reservar o que não está disponível ou liberar o que não está reservado; 422 para pessoa de outra loja ou prazo no passado (dia de hoje em São Paulo pelo relógio do banco).
+- Front:
+  - Menu **Estoque** e cartão no painel.
+  - Lista com filtros (Em estoque, Disponíveis, Reservados, Vendidos, Todos), busca e paginação pela URL; mostra situação, placa, data de entrada, reserva e preço anunciado.
+  - **Entrada por compra**: vendedor escolhido por busca, veículo novo (mesmos campos do cadastro) ou já cadastrado (busca), valores digitados em reais, nota de entrada opcional; erros 409 e 422 aparecem no campo certo.
+  - Detalhe: veículo, compra (tipo fiscal do vendedor na data, nota, crédito presumido "não calculado"), reservar/liberar e histórico.
+  - Componentes novos: `SearchPicker` (busca com espera de 250 ms), `VehicleFields` (reaproveitado no cadastro de veículo), `format.ts` (datas, km, chave da NF-e).
+  - `applyServerErrors` também distribui `fields` do 422.
+  - CSS: campos de data com a mesma altura dos de texto; campo sem dica não estica na grade.
+- Testes: 1 de schema de reserva, 5 e2e de reserva (inclusive concorrência e isolamento), 11 de tela.
+- **Conferido no navegador** (Chrome, conta de teste com dados fictícios): entrada por compra com veículo novo → detalhe → reserva → lista; largura de celular.
+
+**Não verificado**
+
+- Liberar reserva pelo navegador (coberto por testes de tela e e2e).
+
+**Em aberto (perguntar)**
+
+- Vendedor (papel `seller`) deve ver o valor de compra e o custo do veículo? Hoje vê.
+
+**Próximo passo (sessão 13)**
+
+Custos de preparação (`preparation_costs`): descrição, valor, data, fornecedor opcional; custo total do veículo (compra + preparação) no detalhe. Mostrar o esquema antes da migração.
+
 ## 30/11/2026 · Sessão 11 · Bloco Estoque
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

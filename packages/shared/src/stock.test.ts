@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sellerFiscalType, stockPurchaseInputSchema } from './stock.js';
+import { sellerFiscalType, stockPurchaseInputSchema, stockReserveInputSchema } from './stock.js';
 
 const VEHICLE_ID = '01a21cdf-0000-7000-8000-000000000011';
 const SELLER_ID = '01a21cdf-0000-7000-8000-000000000001';
@@ -107,5 +107,22 @@ describe('sellerFiscalType', () => {
       ok: false,
       message: 'Informe o regime tributário do vendedor (PJ) antes de registrar a compra',
     });
+  });
+});
+
+describe('stockReserveInputSchema', () => {
+  it('requires the party; empty deadline and note become null', () => {
+    expect(stockReserveInputSchema.parse({ partyId: SELLER_ID, until: '', note: ' ' })).toEqual({
+      partyId: SELLER_ID,
+      until: null,
+      note: null,
+    });
+    expect(stockReserveInputSchema.safeParse({ partyId: '' }).error?.issues[0]?.message).toBe(
+      'Escolha para quem é a reserva',
+    );
+    expect(
+      stockReserveInputSchema.safeParse({ partyId: SELLER_ID, until: '2026-13-01' }).error
+        ?.issues[0]?.message,
+    ).toBe('Prazo inválido');
   });
 });

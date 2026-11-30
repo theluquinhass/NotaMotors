@@ -2,10 +2,14 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from 
 import {
   STOCK_FILTERS,
   stockPurchaseInputSchema,
+  stockReleaseInputSchema,
+  stockReserveInputSchema,
   type StockEntryDetailResponse,
   type StockFilter,
   type StockListResponse,
   type StockPurchaseInput,
+  type StockReleaseInput,
+  type StockReserveInput,
 } from '@notamotors/shared';
 import type { AuthContext } from '../auth/auth-context.js';
 import { CurrentAuth } from '../auth/current-auth.decorator.js';
@@ -51,5 +55,25 @@ export class StockController {
     @Body(new ZodValidationPipe(stockPurchaseInputSchema)) body: StockPurchaseInput,
   ): Promise<StockEntryDetailResponse> {
     return this.stock.purchase(auth, body);
+  }
+
+  @Post(':id/reserve')
+  @HttpCode(HttpStatus.OK)
+  reserve(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(stockReserveInputSchema)) body: StockReserveInput,
+  ): Promise<StockEntryDetailResponse> {
+    return this.stock.reserve(auth, id, body);
+  }
+
+  @Post(':id/release')
+  @HttpCode(HttpStatus.OK)
+  release(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(stockReleaseInputSchema)) body: StockReleaseInput,
+  ): Promise<StockEntryDetailResponse> {
+    return this.stock.release(auth, id, body);
   }
 }

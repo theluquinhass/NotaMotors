@@ -185,6 +185,28 @@ export const stockPurchaseInputSchema = z
     }
   });
 
+const optionalNote = optionalText(500);
+
+/** Reservar um veículo disponível para uma pessoa, com prazo opcional. */
+export const stockReserveInputSchema = z.object({
+  partyId: uuidSchema('Escolha para quem é a reserva'),
+  until: z
+    .union([z.literal(''), isoDateSchema('Prazo inválido')])
+    .nullish()
+    .transform((v) => (v ? v : null)),
+  note: optionalNote,
+});
+
+export type StockReserveFormValues = z.input<typeof stockReserveInputSchema>;
+export type StockReserveInput = z.infer<typeof stockReserveInputSchema>;
+
+/** Liberar a reserva (o veículo volta a ficar disponível). O corpo pode vir vazio. */
+export const stockReleaseInputSchema = z
+  .object({ note: optionalNote })
+  .nullish()
+  .transform((v) => v ?? { note: null });
+export type StockReleaseInput = z.infer<typeof stockReleaseInputSchema>;
+
 export type StockPurchaseFormValues = z.input<typeof stockPurchaseInputSchema>;
 export type StockPurchaseInput = z.infer<typeof stockPurchaseInputSchema>;
 

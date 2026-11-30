@@ -8,6 +8,9 @@ import { NotFoundPage } from './pages/not-found-page';
 import { PartiesListPage } from './pages/parties/parties-list-page';
 import { PartyFormPage } from './pages/parties/party-form-page';
 import { SignupPage } from './pages/signup-page';
+import { StockDetailPage } from './pages/stock/stock-detail-page';
+import { StockListPage } from './pages/stock/stock-list-page';
+import { StockPurchasePage } from './pages/stock/stock-purchase-page';
 import { VehicleFormPage } from './pages/vehicles/vehicle-form-page';
 import { VehiclesListPage } from './pages/vehicles/vehicles-list-page';
 
@@ -46,6 +49,18 @@ export const routes: RouteObject[] = [
   {
     path: '/app/pessoas/:id',
     element: <RequireAccess>{(me) => <PartyFormPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/estoque',
+    element: <RequireAccess>{(me) => <StockListPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/estoque/entrada',
+    element: <RequireAccess>{(me) => <StockPurchasePage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/estoque/:id',
+    element: <RequireAccess>{(me) => <StockDetailPage me={me} />}</RequireAccess>,
   },
   {
     path: '/app/veiculos',

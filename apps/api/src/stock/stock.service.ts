@@ -16,6 +16,9 @@ import {
   type StockFilter,
   type StockListResponse,
   type StockPurchaseInput,
+  type StockReleaseInput,
+  type StockReserveInput,
+  type StockStatus,
 } from '@notamotors/shared';
 import { and, asc, desc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -41,6 +44,14 @@ const reservedParties = alias(parties, 'reserved_party');
 /** Erro de validação que depende do banco (vendedor, veículo, datas), no campo certo. */
 function invalid(field: string, message: string): never {
   throw new UnprocessableEntityException({ message, fields: { [field]: [message] } });
+}
+
+/** Dia de hoje no Brasil (AAAA-MM-DD), pelo relógio do banco, nunca pelo do navegador. */
+async function todayInBrazil(tx: Tx): Promise<string> {
+  const { rows } = await tx.execute<{ today: string }>(
+    sql`select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as today`,
+  );
+  return rows[0]!.today;
 }
 
 const nullableMoney = (v: string | null) => (v === null ? null : moneyFromDecimal(v));
@@ -292,5 +303,93 @@ export class StockService {
       }
       rethrowVehicleDuplicate(error);
     }
+  }
+
+  /** Reserva um veículo disponível para uma pessoa da loja. */
+  reserve(
+    auth: AuthContext,
+    id: string,
+    input: StockReserveInput,
+  ): Promise<StockEntryDetailResponse> {
+    if (!isUuid(id)) throw new NotFoundException(NOT_FOUND);
+    return withTenant(this.db, auth, async (tx) => {
+      const [party] = await tx
+        .select({ id: parties.id })
+        .from(parties)
+        .where(and(eq(parties.storeId, auth.storeId), eq(parties.id, input.partyId)))
+        .limit(1);
+      if (!party) invalid('partyId', 'Pessoa não encontrada');
+      if (input.until && input.until < (await todayInBrazil(tx))) {
+        invalid('until', 'O prazo da reserva não pode ser no passado');
+      }
+      await this.changeStatus(tx, auth, id, 'available', 'reserved', input.note, {
+        reservedPartyId: party.id,
+        reservedUntil: input.until,
+      });
+      return this.loadDetail(tx, auth, id);
+    });
+  }
+
+  /** Libera a reserva: o veículo volta a ficar disponível. */
+  release(
+    auth: AuthContext,
+    id: string,
+    input: StockReleaseInput,
+  ): Promise<StockEntryDetailResponse> {
+    if (!isUuid(id)) throw new NotFoundException(NOT_FOUND);
+    return withTenant(this.db, auth, async (tx) => {
+      await this.changeStatus(tx, auth, id, 'reserved', 'available', input.note, {
+        reservedPartyId: null,
+        reservedUntil: null,
+      });
+      return this.loadDetail(tx, auth, id);
+    });
+  }
+
+  /**
+   * Troca de status com o histórico na mesma transação. O UPDATE só acontece se o status
+   * atual for o esperado, então duas pessoas clicando ao mesmo tempo não reservam duas vezes.
+   */
+  private async changeStatus(
+    tx: Tx,
+    auth: AuthContext,
+    id: string,
+    from: StockStatus,
+    to: StockStatus,
+    note: string | null,
+    reservation: { reservedPartyId: string | null; reservedUntil: string | null },
+  ): Promise<void> {
+    const [updated] = await tx
+      .update(stockEntries)
+      .set({ status: to, ...reservation })
+      .where(
+        and(
+          eq(stockEntries.storeId, auth.storeId),
+          eq(stockEntries.id, id),
+          eq(stockEntries.status, from),
+        ),
+      )
+      .returning({ id: stockEntries.id });
+    if (!updated) {
+      const [current] = await tx
+        .select({ status: stockEntries.status })
+        .from(stockEntries)
+        .where(and(eq(stockEntries.storeId, auth.storeId), eq(stockEntries.id, id)))
+        .limit(1);
+      if (!current) throw new NotFoundException(NOT_FOUND);
+      throw new ConflictException(
+        from === 'available'
+          ? 'Só é possível reservar um veículo disponível'
+          : 'Este veículo não está reservado',
+      );
+    }
+    await tx.insert(statusEvents).values({
+      storeId: auth.storeId,
+      stockEntryId: id,
+      fromStatus: from,
+      toStatus: to,
+      note,
+      createdBy: auth.userId,
+    });
   }
 }

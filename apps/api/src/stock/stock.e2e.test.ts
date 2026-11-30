@@ -298,6 +298,108 @@ describe('stock (purchase entry)', () => {
     expect(rows).toHaveLength(1);
   });
 
+  describe('reservation', () => {
+    async function inStock() {
+      const owner = await signedUpOwner(api.baseUrl);
+      const s = await seller(owner.browser);
+      const buyer = await seller(owner.browser, { name: 'Comprador Interessado' });
+      const { json } = await purchase(owner.browser, {
+        sellerPartyId: s.id,
+        vehicle: newVehicle(),
+      });
+      return { ...owner, entry: json, buyer };
+    }
+
+    it('reserves for a person and releases, recording both in the history', async () => {
+      const { browser, entry, buyer } = await inStock();
+      const res = await browser.post(`/stock/${entry.id}/reserve`, {
+        partyId: buyer.id,
+        until: '2099-12-31',
+        note: 'Sinal combinado',
+      });
+      expect(res.status).toBe(200);
+      const reserved = (await res.json()) as StockEntryDetailResponse;
+      expect(reserved).toMatchObject({
+        status: 'reserved',
+        reservedParty: { id: buyer.id, name: 'Comprador Interessado' },
+        reservedUntil: '2099-12-31',
+      });
+
+      // Sem corpo também funciona.
+      const released = await browser.post(`/stock/${entry.id}/release`);
+      expect(released.status).toBe(200);
+      const after = (await released.json()) as StockEntryDetailResponse;
+      expect(after).toMatchObject({
+        status: 'available',
+        reservedParty: null,
+        reservedUntil: null,
+      });
+      expect(after.events.map((e) => [e.fromStatus, e.toStatus, e.note])).toEqual([
+        [null, 'available', 'Entrada por compra'],
+        ['available', 'reserved', 'Sinal combinado'],
+        ['reserved', 'available', null],
+      ]);
+    });
+
+    it('cannot reserve twice nor release what is not reserved (409)', async () => {
+      const { browser, entry, buyer } = await inStock();
+      const release = await browser.post(`/stock/${entry.id}/release`, {});
+      expect(release.status).toBe(409);
+      expect(((await release.json()) as ErrorBody).message).toBe('Este veículo não está reservado');
+
+      expect((await browser.post(`/stock/${entry.id}/reserve`, { partyId: buyer.id })).status).toBe(
+        200,
+      );
+      const twice = await browser.post(`/stock/${entry.id}/reserve`, { partyId: buyer.id });
+      expect(twice.status).toBe(409);
+      expect(((await twice.json()) as ErrorBody).message).toBe(
+        'Só é possível reservar um veículo disponível',
+      );
+    });
+
+    it('two reservations at the same time: only one wins', async () => {
+      const { browser, entry, buyer } = await inStock();
+      const results = await Promise.all(
+        [1, 2, 3].map(() => browser.post(`/stock/${entry.id}/reserve`, { partyId: buyer.id })),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+      const detail = (await (
+        await browser.get(`/stock/${entry.id}`)
+      ).json()) as StockEntryDetailResponse;
+      expect(detail.events.filter((e) => e.toStatus === 'reserved')).toHaveLength(1);
+    });
+
+    it('refuses a deadline in the past and a person from another store (422)', async () => {
+      const { browser, entry, buyer } = await inStock();
+      const past = await browser.post(`/stock/${entry.id}/reserve`, {
+        partyId: buyer.id,
+        until: '2020-01-01',
+      });
+      expect(past.status).toBe(422);
+      expect(((await past.json()) as ErrorBody).fields?.until).toEqual([
+        'O prazo da reserva não pode ser no passado',
+      ]);
+
+      const other = await signedUpOwner(api.baseUrl);
+      const stranger = await seller(other.browser);
+      const res = await browser.post(`/stock/${entry.id}/reserve`, { partyId: stranger.id });
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as ErrorBody).fields?.partyId).toEqual(['Pessoa não encontrada']);
+    });
+
+    it('store B cannot reserve or release store A vehicles (404)', async () => {
+      const { entry } = await inStock();
+      const b = await signedUpOwner(api.baseUrl);
+      const buyerB = await seller(b.browser);
+      expect(
+        (await b.browser.post(`/stock/${entry.id}/reserve`, { partyId: buyerB.id })).status,
+      ).toBe(404);
+      expect((await b.browser.post(`/stock/${entry.id}/release`, {})).status).toBe(404);
+      const [row] = await admin.select().from(stockEntries).where(eq(stockEntries.id, entry.id));
+      expect(row!.status).toBe('available');
+    });
+  });
+
   it('answers 404 for an unknown or malformed id', async () => {
     const { browser } = await signedUpOwner(api.baseUrl);
     expect((await browser.get('/stock/01a21cdf-8354-7899-b050-eac7627aff25')).status).toBe(404);

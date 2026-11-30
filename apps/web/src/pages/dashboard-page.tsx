@@ -23,7 +23,8 @@ export function DashboardPage({ me }: { me: MeResponse }) {
       <div className="cards">
         <section className="card">
           <h2>Estoque</h2>
-          <p>Entrada de veículos por compra ou troca, custos e situação. Em breve.</p>
+          <p>Entrada de veículos por compra, reserva e histórico de cada veículo.</p>
+          <Link to="/app/estoque">Ver estoque</Link>
         </section>
         <section className="card">
           <h2>Vendas</h2>

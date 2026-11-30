@@ -12,7 +12,8 @@ export function applyServerErrors<T extends FieldValues>(
     return;
   }
   const fields = error.body.fields;
-  if (error.status === 400 && fields) {
+  // 400: validação do corpo; 422: validação que depende do banco (ex.: vendedor sem CPF).
+  if ((error.status === 400 || error.status === 422) && fields) {
     for (const [name, messages] of Object.entries(fields)) {
       if (messages?.[0]) setError(name as Path<T>, { message: messages[0] });
     }

@@ -1,0 +1,378 @@
+import type {
+  PartyListResponse,
+  StockEntryDetailResponse,
+  StockListResponse,
+  VehicleListResponse,
+} from '@notamotors/shared';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fakeMe, mockApi, renderApp } from '../../test/render-app';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const ME = { 'GET /auth/me': { status: 200, body: fakeMe() } };
+const ENTRY_ID = '01a21cdf-0000-7000-8000-000000000021';
+const SELLER_ID = '01a21cdf-0000-7000-8000-000000000001';
+const BUYER_ID = '01a21cdf-0000-7000-8000-000000000002';
+const VEHICLE_ID = '01a21cdf-0000-7000-8000-000000000011';
+
+// Dados fictícios.
+function entry(overrides: Partial<StockEntryDetailResponse> = {}): StockEntryDetailResponse {
+  return {
+    id: ENTRY_ID,
+    status: 'available',
+    entryDate: '2026-11-21',
+    entryKm: 52000,
+    askingPrice: 5_290_000,
+    reservedParty: null,
+    reservedUntil: null,
+    vehicle: {
+      id: VEHICLE_ID,
+      category: 'car',
+      chassis: '9BWZZZ377VT004251',
+      renavam: '00639884962',
+      plate: 'ABC1234',
+      brand: 'Volkswagen',
+      model: 'Gol',
+      version: '1.0 MPI',
+      manufactureYear: 2019,
+      modelYear: 2020,
+      color: 'Prata',
+      fuel: 'flex',
+      notes: null,
+      createdAt: '2026-11-21T00:00:00.000Z',
+      updatedAt: '2026-11-21T00:00:00.000Z',
+    },
+    acquisition: {
+      id: '01a21cdf-0000-7000-8000-000000000031',
+      kind: 'purchase',
+      seller: { id: SELLER_ID, name: 'Vendedor Fictício' },
+      sellerFiscalType: 'person',
+      acquiredOn: '2026-11-20',
+      amount: 4_500_050,
+      invoiceKey: '52060433009911002506550120000007800267301615',
+      invoiceNumber: '780',
+      invoiceSeries: '1',
+      invoiceIssuer: 'store',
+      presumedCreditAmount: null,
+      presumedCreditValidated: false,
+      notes: null,
+    },
+    events: [
+      {
+        id: 'e1',
+        fromStatus: null,
+        toStatus: 'available',
+        occurredAt: '2026-11-21T17:05:00.000Z',
+        note: 'Entrada por compra',
+      },
+    ],
+    createdAt: '2026-11-21T00:00:00.000Z',
+    updatedAt: '2026-11-21T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const list = (items: StockEntryDetailResponse[], total = items.length): StockListResponse => ({
+  items,
+  total,
+  page: 1,
+  pageSize: 20,
+});
+
+const people: PartyListResponse = {
+  items: [
+    {
+      id: SELLER_ID,
+      kind: 'person',
+      document: '52998224725',
+      name: 'Vendedor Fictício',
+      tradeName: null,
+      isMei: false,
+      companyTaxRegime: null,
+      stateRegistration: null,
+      email: null,
+      phone: null,
+      postalCode: null,
+      street: null,
+      number: null,
+      complement: null,
+      district: null,
+      city: null,
+      cityIbgeCode: null,
+      uf: null,
+      notes: null,
+      createdAt: '2026-11-20T00:00:00.000Z',
+      updatedAt: '2026-11-20T00:00:00.000Z',
+    },
+  ],
+  total: 1,
+  page: 1,
+  pageSize: 20,
+};
+
+function fill(label: string, value: string) {
+  const el = screen.getByLabelText(label);
+  fireEvent.input(el, { target: { value } });
+  fireEvent.change(el, { target: { value } });
+}
+
+async function pickSeller(label = 'Quem vendeu', name = 'Vendedor Fictício') {
+  fireEvent.change(screen.getByLabelText(label), { target: { value: 'vend' } });
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
+}
+
+describe('stock list', () => {
+  it('shows vehicles in stock with status, plate, entry date, reservation and price', async () => {
+    mockApi({
+      ...ME,
+      'GET /stock?status=open&q=&page=1': {
+        status: 200,
+        body: list([
+          entry(),
+          entry({
+            id: 'x2',
+            status: 'reserved',
+            askingPrice: null,
+            reservedParty: { id: BUYER_ID, name: 'Comprador Fictício' },
+          }),
+        ]),
+      },
+    });
+    renderApp('/app/estoque');
+    expect(await screen.findAllByText('Volkswagen Gol 1.0 MPI')).toHaveLength(2);
+    expect(screen.getByText('2019/2020 · ABC-1234 · Entrada em 21/11/2026')).toBeTruthy();
+    expect(screen.getByText('R$ 52.900,00')).toBeTruthy();
+    expect(
+      screen.getByText(
+        '2019/2020 · ABC-1234 · Entrada em 21/11/2026 · Reservado para Comprador Fictício',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Disponível')).toBeTruthy();
+    expect(screen.getByText('Reservado')).toBeTruthy();
+  });
+
+  it('filters by status through the URL and shows an empty state', async () => {
+    mockApi({
+      ...ME,
+      'GET /stock?status=open&q=&page=1': { status: 200, body: list([]) },
+      'GET /stock?status=sold&q=&page=1': { status: 200, body: list([]) },
+    });
+    const router = renderApp('/app/estoque');
+    expect(
+      await screen.findByText('Nenhum veículo em estoque. Dê entrada no primeiro pela compra.'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Vendidos' }));
+    expect(await screen.findByText('Nenhum veículo vendido ainda.')).toBeTruthy();
+    expect(router.state.location.search).toBe('?status=sold');
+    expect(screen.getByRole('link', { name: 'Vendidos' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+  });
+
+  it('is linked from the main menu', async () => {
+    mockApi({ ...ME, 'GET /stock?status=open&q=&page=1': { status: 200, body: list([]) } });
+    const router = renderApp('/app/veiculos/novo');
+    fireEvent.click(await screen.findByRole('link', { name: 'Estoque' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/estoque'));
+  });
+});
+
+describe('purchase entry', () => {
+  it('registers a purchase with a new vehicle and opens its page', async () => {
+    const calls = mockApi({
+      ...ME,
+      'GET /parties?q=vend&page=1': { status: 200, body: people },
+      'POST /stock/purchases': { status: 201, body: entry() },
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() },
+    });
+    const router = renderApp('/app/estoque/entrada');
+    await screen.findByRole('heading', { name: 'Entrada por compra' });
+
+    await pickSeller();
+    fill('Chassi', '9bwzzz377vt004251');
+    fill('Marca', 'Volkswagen');
+    fill('Modelo', 'Gol');
+    fill('Ano de fabricação', '2019');
+    fill('Ano do modelo', '2020');
+    fill('Data da compra', '2026-11-20');
+    fill('Data de entrada no estoque', '2026-11-21');
+    fill('Valor da compra (R$)', '45.000,50');
+    fill('Preço anunciado (R$)', '52.900');
+    fill('Quilometragem na entrada', '52000');
+    fireEvent.click(screen.getByRole('button', { name: 'Dar entrada' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/app/estoque/${ENTRY_ID}`));
+    const body = calls.find((c) => c.key === 'POST /stock/purchases')?.body as Record<
+      string,
+      unknown
+    >;
+    expect(body).toMatchObject({
+      sellerPartyId: SELLER_ID,
+      vehicleId: null,
+      vehicle: { chassis: '9BWZZZ377VT004251', manufactureYear: 2019 },
+      amount: 4_500_050,
+      askingPrice: 5_290_000,
+      entryKm: 52000,
+      acquiredOn: '2026-11-20',
+      entryDate: '2026-11-21',
+    });
+  });
+
+  it('uses an already registered vehicle', async () => {
+    const vehicles: VehicleListResponse = {
+      items: [entry().vehicle],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    };
+    const calls = mockApi({
+      ...ME,
+      'GET /parties?q=vend&page=1': { status: 200, body: people },
+      'GET /vehicles?q=abc&page=1': { status: 200, body: vehicles },
+      'POST /stock/purchases': { status: 201, body: entry() },
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() },
+    });
+    renderApp('/app/estoque/entrada');
+    await screen.findByRole('heading', { name: 'Entrada por compra' });
+
+    await pickSeller();
+    fireEvent.click(screen.getByLabelText('Já cadastrado'));
+    fireEvent.change(screen.getByLabelText('Veículo'), { target: { value: 'abc' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Volkswagen Gol/ }));
+    fill('Valor da compra (R$)', '45000');
+    fill('Quilometragem na entrada', '52000');
+    fireEvent.click(screen.getByRole('button', { name: 'Dar entrada' }));
+
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /stock/purchases')).toBe(true));
+    const body = calls.find((c) => c.key === 'POST /stock/purchases')?.body as Record<
+      string,
+      unknown
+    >;
+    expect(body).toMatchObject({ vehicleId: VEHICLE_ID, vehicle: null, amount: 4_500_000 });
+  });
+
+  it('validates before calling the API: seller, vehicle and amount', async () => {
+    const calls = mockApi(ME);
+    renderApp('/app/estoque/entrada');
+    await screen.findByRole('heading', { name: 'Entrada por compra' });
+    fireEvent.click(screen.getByRole('button', { name: 'Dar entrada' }));
+
+    expect(await screen.findByText('Escolha o vendedor')).toBeTruthy();
+    expect(screen.getByText('Informe o chassi')).toBeTruthy();
+    expect(screen.getByText('Informe o valor da compra')).toBeTruthy();
+    expect(calls.some((c) => c.key === 'POST /stock/purchases')).toBe(false);
+  });
+
+  it('shows the 422 from the server on the seller field', async () => {
+    const message = 'Complete o CPF/CNPJ do vendedor antes de registrar a compra';
+    mockApi({
+      ...ME,
+      'GET /parties?q=vend&page=1': { status: 200, body: people },
+      'POST /stock/purchases': {
+        status: 422,
+        body: { message, fields: { sellerPartyId: [message] } },
+      },
+    });
+    renderApp('/app/estoque/entrada');
+    await screen.findByRole('heading', { name: 'Entrada por compra' });
+    await pickSeller();
+    fill('Chassi', '9BWZZZ377VT004251');
+    fill('Marca', 'Volkswagen');
+    fill('Modelo', 'Gol');
+    fill('Ano de fabricação', '2019');
+    fill('Ano do modelo', '2019');
+    fill('Valor da compra (R$)', '45000');
+    fill('Quilometragem na entrada', '0');
+    fireEvent.click(screen.getByRole('button', { name: 'Dar entrada' }));
+
+    expect(await screen.findByText(message)).toBeTruthy();
+  });
+});
+
+describe('stock entry page', () => {
+  it('shows vehicle, purchase and history', async () => {
+    mockApi({ ...ME, [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() } });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    expect(await screen.findByRole('heading', { name: 'Volkswagen Gol 1.0 MPI' })).toBeTruthy();
+    expect(screen.getByText('R$ 45.000,50')).toBeTruthy();
+    expect(screen.getByText('R$ 52.900,00')).toBeTruthy();
+    expect(screen.getByText('52.000 km')).toBeTruthy();
+    expect(screen.getByText('Pessoa física')).toBeTruthy();
+    expect(screen.getByText('5206 0433 0099 1100 2506 5501 2000 0007 8002 6730 1615')).toBeTruthy();
+    expect(screen.getByText('Não calculado: aguarda regra validada por contador')).toBeTruthy();
+    expect(screen.getByText('Entrou como disponível')).toBeTruthy();
+    expect(screen.getByText('21/11/2026 14:05 · Entrada por compra')).toBeTruthy();
+  });
+
+  it('reserves for a person and then releases', async () => {
+    const reserved = entry({
+      status: 'reserved',
+      reservedParty: { id: SELLER_ID, name: 'Vendedor Fictício' },
+      reservedUntil: '2026-12-10',
+    });
+    const calls = mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() },
+      'GET /parties?q=vend&page=1': { status: 200, body: people },
+      [`POST /stock/${ENTRY_ID}/reserve`]: { status: 200, body: reserved },
+      [`POST /stock/${ENTRY_ID}/release`]: { status: 200, body: entry() },
+      'GET /stock?status=open&q=&page=1': { status: 200, body: list([]) },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reservar' }));
+    await pickSeller('Reservar para');
+    fill('Reservado até', '2026-12-10');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar reserva' }));
+
+    expect(
+      await screen.findByText(
+        (_, el) =>
+          el?.tagName === 'P' &&
+          el.textContent === 'Reservado para Vendedor Fictício até 10/12/2026.',
+      ),
+    ).toBeTruthy();
+    expect(calls.find((c) => c.key === `POST /stock/${ENTRY_ID}/reserve`)?.body).toEqual({
+      partyId: SELLER_ID,
+      until: '2026-12-10',
+      note: null,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Liberar reserva' }));
+    expect(await screen.findByRole('button', { name: 'Reservar' })).toBeTruthy();
+  });
+
+  it('shows the server message when the reservation conflicts', async () => {
+    mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() },
+      'GET /parties?q=vend&page=1': { status: 200, body: people },
+      [`POST /stock/${ENTRY_ID}/reserve`]: {
+        status: 409,
+        body: { message: 'Só é possível reservar um veículo disponível' },
+      },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reservar' }));
+    await pickSeller('Reservar para');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar reserva' }));
+    expect(await screen.findByText('Só é possível reservar um veículo disponível')).toBeTruthy();
+  });
+
+  it('shows "not found" for an entry of another store', async () => {
+    mockApi({
+      ...ME,
+      'GET /stock/outro-id': {
+        status: 404,
+        body: { message: 'Veículo não encontrado no estoque' },
+      },
+    });
+    renderApp('/app/estoque/outro-id');
+    expect(
+      await screen.findByRole('heading', { name: 'Veículo não encontrado no estoque' }),
+    ).toBeTruthy();
+  });
+});
