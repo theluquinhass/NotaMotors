@@ -1,4 +1,4 @@
-import { index, pgTable, unique, uuid } from 'drizzle-orm/pg-core';
+import { index, pgTable, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { id, timestamps } from './columns.js';
 import { membershipRole } from './enums.js';
 import { stores } from './stores.js';
@@ -16,6 +16,8 @@ export const memberships = pgTable(
       .notNull()
       .references(() => users.id),
     role: membershipRole('role').notNull(),
+    // Removido da equipe: o vínculo fica (vendas antigas apontam para ele), mas sem acesso.
+    deactivatedAt: timestamp('deactivated_at', { withTimezone: true }),
     createdBy: uuid('created_by').references(() => users.id),
     ...timestamps,
   },

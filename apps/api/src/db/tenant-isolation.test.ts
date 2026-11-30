@@ -12,6 +12,7 @@ import {
   sales,
   statusEvents,
   stockEntries,
+  storeInvites,
   storeTaxRegimes,
   stores,
   subscriptions,
@@ -109,6 +110,13 @@ describe('tenant isolation (RLS)', () => {
         await tx
           .insert(salePayments)
           .values({ storeId, saleId: sale!.id, method: 'pix', amount: '2000.00' });
+        await tx.insert(storeInvites).values({
+          storeId,
+          email: `convite-${storeId}@exemplo.test`,
+          role: 'seller',
+          tokenHash: `hash-${storeId}`,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        });
         if (storeId === storeB) vehicleB = vehicle!.id;
       });
     }
@@ -143,6 +151,7 @@ describe('tenant isolation (RLS)', () => {
       expect(await tx.select().from(preparationCosts)).toEqual([]);
       expect(await tx.select().from(sales)).toEqual([]);
       expect(await tx.select().from(salePayments)).toEqual([]);
+      expect(await tx.select().from(storeInvites)).toEqual([]);
     });
     // Fora de transação nenhuma, também nada.
     expect(await app.select().from(stores)).toEqual([]);
@@ -162,6 +171,7 @@ describe('tenant isolation (RLS)', () => {
       expect((await tx.select().from(preparationCosts)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(sales)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(salePayments)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(storeInvites)).map((r) => r.storeId)).toEqual([storeA]);
     });
   });
 

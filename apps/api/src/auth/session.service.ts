@@ -4,7 +4,7 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { DATABASE } from '../db/database.module.js';
 import { memberships, sessions } from '../db/schema/index.js';
-import { setTenant, withTenant } from '../db/tenant.js';
+import { setTenant, withTenant, type Tx } from '../db/tenant.js';
 import type { AuthContext } from './auth-context.js';
 import { SESSION_TTL_DAYS } from './session.constants.js';
 
@@ -57,7 +57,12 @@ export class SessionService {
         .select({ role: memberships.role })
         .from(memberships)
         .where(
-          and(eq(memberships.userId, session.userId), eq(memberships.storeId, session.storeId)),
+          and(
+            eq(memberships.userId, session.userId),
+            eq(memberships.storeId, session.storeId),
+            // Removido da equipe = sem acesso, mesmo com sessão aberta.
+            isNull(memberships.deactivatedAt),
+          ),
         )
         .limit(1);
       if (!membership) return null;
@@ -69,6 +74,16 @@ export class SessionService {
         role: membership.role,
       };
     });
+  }
+
+  /** Encerra todas as sessões do usuário naquela loja (ex.: removido da equipe). */
+  async revokeAllFor(tx: Tx, userId: string, storeId: string): Promise<void> {
+    await tx
+      .update(sessions)
+      .set({ revokedAt: sql`now()` })
+      .where(
+        and(eq(sessions.userId, userId), eq(sessions.storeId, storeId), isNull(sessions.revokedAt)),
+      );
   }
 
   async revoke(sessionId: string): Promise<void> {

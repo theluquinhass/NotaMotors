@@ -1,5 +1,37 @@
 # Progresso
 
+## 30/11/2026 · Sessão 17 · Equipe (convites)
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Feito**
+
+- Esquema aprovado (migração `0009_team`):
+  - `store_invites` (RLS): e-mail, papel (`seller`), hash SHA-256 do token (o token só existe no link), validade de 7 dias pelo relógio do banco, aceito/revogado. Um convite pendente por e-mail na loja.
+  - Função `app_invite_by_token(hash)` (`SECURITY DEFINER`, escrita à mão): quem abre o link ainda não tem loja no contexto; a função só devolve o convite pelo hash exato.
+  - `memberships.deactivated_at`: remover da equipe desativa o vínculo (vendas antigas continuam apontando para ele).
+- `packages/shared`: `team.ts` (convite, aceite, respostas); campos de nome, e-mail e senha do cadastro exportados para reuso.
+- API:
+  - `GET /api/team` (dono vê e-mails e convites pendentes; vendedor vê só nomes e papéis), `POST /api/team/invites` (token devolvido uma vez), `DELETE /api/team/invites/:id`, `POST /api/team/members/:userId/deactivate` (só o dono; não remove a si mesmo; encerra as sessões da pessoa).
+  - Públicas: `GET /api/invites/:token` (loja, e-mail e situação) e `POST /api/invites/:token/accept` (cria conta + vínculo + sessão numa transação; dois cliques não criam duas contas).
+  - Convite vencido para o mesmo e-mail é revogado sozinho ao convidar de novo.
+  - E-mail que já tem conta → 409 (uma loja por pessoa no marco 1).
+  - Sessão e login ignoram vínculo desativado ("Seu acesso a esta loja foi removido"); venda nova não aceita vendedor removido.
+- Testes: 2 de schema, 12 e2e (convite, link, aceite único, cliques simultâneos, e-mail com conta, pendente único, revogado, vencido, visão do vendedor, remoção, vendedor removido na venda, isolamento e RLS da função), bloco no teste de RLS.
+
+**Decisões tomadas na sessão**
+
+- Link de convite sem envio automático de e-mail (provedor ainda não escolhido).
+- Uma loja por pessoa no marco 1; só vendedores são convidados; sem limite de vendedores por enquanto.
+
+**Em aberto (perguntar)**
+
+- Vendedor (papel `seller`) deve ver valor de compra, custos e margem? Hoje vê.
+
+**Próximo passo (sessão 18)**
+
+Telas: **Equipe** (convidar, copiar link, cancelar convite, remover), página do link `/convite/:token` (criar conta) e campo **Quem vendeu** na venda.
+
 ## 30/11/2026 · Sessão 16 · Bloco Vendas
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

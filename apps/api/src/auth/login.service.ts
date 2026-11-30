@@ -39,18 +39,24 @@ export class LoginService {
 
     // Hoje cada usuário tem uma loja; com várias, entra a escolha de loja.
     // Ainda sem loja no contexto: o RLS só mostra os vínculos do próprio usuário.
-    const [membership] = await withTenant(this.db, { userId: user.id }, (tx) =>
+    const userMemberships = await withTenant(this.db, { userId: user.id }, (tx) =>
       tx
-        .select({ storeId: memberships.storeId })
+        .select({ storeId: memberships.storeId, deactivatedAt: memberships.deactivatedAt })
         .from(memberships)
         .where(eq(memberships.userId, user.id))
-        .orderBy(asc(memberships.createdAt))
-        .limit(1),
+        .orderBy(asc(memberships.createdAt)),
     );
 
-    if (!membership) throw new UnauthorizedException('Usuário sem loja vinculada');
+    const active = userMemberships.find((m) => m.deactivatedAt === null);
+    if (!active) {
+      throw new UnauthorizedException(
+        userMemberships.length
+          ? 'Seu acesso a esta loja foi removido'
+          : 'Usuário sem loja vinculada',
+      );
+    }
 
-    return { userId: user.id, storeId: membership.storeId };
+    return { userId: user.id, storeId: active.storeId };
   }
 
   async me(userId: string, storeId: string): Promise<MeWithoutAccess> {

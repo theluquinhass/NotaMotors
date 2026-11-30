@@ -6,6 +6,7 @@ import { PartiesModule } from './parties/parties.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { StockModule } from './stock/stock.module.js';
 import { StoresModule } from './stores/stores.module.js';
+import { TeamModule } from './team/team.module.js';
 import { VehiclesModule } from './vehicles/vehicles.module.js';
 
 @Module({
@@ -17,6 +18,7 @@ import { VehiclesModule } from './vehicles/vehicles.module.js';
     VehiclesModule,
     StockModule,
     SalesModule,
+    TeamModule,
   ],
   controllers: [HealthController],
 })

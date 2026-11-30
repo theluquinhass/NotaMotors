@@ -19,7 +19,7 @@ import {
   type SaleResponse,
   type SaleUpdateInput,
 } from '@notamotors/shared';
-import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { AuthContext } from '../auth/auth-context.js';
 import { requireOwner } from '../auth/require-owner.js';
@@ -282,7 +282,13 @@ export class SalesService {
     const [member] = await tx
       .select({ userId: memberships.userId })
       .from(memberships)
-      .where(and(eq(memberships.storeId, auth.storeId), eq(memberships.userId, salespersonId)))
+      .where(
+        and(
+          eq(memberships.storeId, auth.storeId),
+          eq(memberships.userId, salespersonId),
+          isNull(memberships.deactivatedAt),
+        ),
+      )
       .limit(1);
     if (!member) invalid('salespersonUserId', 'Vendedor não encontrado nesta loja');
     return salespersonId;

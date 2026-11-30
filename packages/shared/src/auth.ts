@@ -1,26 +1,30 @@
 import { z } from 'zod';
 import type { AccessInfo } from './access.js';
 
-const emailField = z
+export const emailField = z
   .string({ error: 'Informe seu e-mail' })
   .trim()
   .toLowerCase()
   .min(1, { error: 'Informe seu e-mail' })
   .pipe(z.email({ error: 'E-mail inválido' }).max(254, { error: 'E-mail muito longo' }));
 
+export const personNameField = z
+  .string({ error: 'Informe seu nome' })
+  .trim()
+  .min(1, { error: 'Informe seu nome' })
+  .min(2, { error: 'Nome muito curto' })
+  .max(120, { error: 'Nome muito longo' });
+
+export const newPasswordField = z
+  .string({ error: 'Informe uma senha' })
+  .min(1, { error: 'Informe uma senha' })
+  .min(8, { error: 'A senha precisa ter pelo menos 8 caracteres' })
+  .max(128, { error: 'A senha pode ter no máximo 128 caracteres' });
+
 export const signupInputSchema = z.object({
-  name: z
-    .string({ error: 'Informe seu nome' })
-    .trim()
-    .min(1, { error: 'Informe seu nome' })
-    .min(2, { error: 'Nome muito curto' })
-    .max(120, { error: 'Nome muito longo' }),
+  name: personNameField,
   email: emailField,
-  password: z
-    .string({ error: 'Informe uma senha' })
-    .min(1, { error: 'Informe uma senha' })
-    .min(8, { error: 'A senha precisa ter pelo menos 8 caracteres' })
-    .max(128, { error: 'A senha pode ter no máximo 128 caracteres' }),
+  password: newPasswordField,
   storeName: z
     .string({ error: 'Informe o nome da loja' })
     .trim()

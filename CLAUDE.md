@@ -2,7 +2,7 @@
 
 SaaS para quem vende veículos (seminovos, concessionárias 0 km e lojas de motos): estoque, vendas, métricas e NF-e nas regras da reforma tributária. Diferencial proposto: formalização guiada.
 
-Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Bloco Vendas pronto em 30/11/2026 (rascunho, confirmação, troca, cancelamento, nota externa, telas). Marco 1 pronto exceto a publicação (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
+Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Bloco Vendas pronto em 30/11/2026 (rascunho, confirmação, troca, cancelamento, nota externa, telas). Marco 1 pronto exceto a publicação (teste de NF-e aguarda certificado A1). Equipe (convites) em andamento: API pronta, faltam telas. Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
 
 ## Comandos
 
@@ -82,7 +82,8 @@ Loja sem cadastro fiscal completo usa estoque e vendas, mas não emite nota.
 
 - `stores`: uma loja = um CNPJ. Nome obrigatório; CNPJ, IE e UF opcionais (o cadastro inicial pede só o nome). `fiscal_status`: `incomplete` | `complete`.
 - `store_tax_regimes`: regime (`simples` | `regular`) com `valid_from`/`valid_to`; sem períodos sobrepostos por loja.
-- `users`, `memberships` (papel por loja: `owner`, `seller`).
+- `users`, `memberships` (papel por loja: `owner`, `seller`; `deactivated_at` = removido da equipe, sem acesso, vínculo mantido para as vendas antigas).
+- `store_invites` (migração `0009`): convite por link (hash do token, 7 dias, uso único). Quem abre o link não tem loja no contexto: busca pela função `app_invite_by_token` (`SECURITY DEFINER`, só pelo hash exato). Uma loja por pessoa no marco 1: e-mail com conta não é convidado.
 - `sessions`: usuário, loja ativa, hash SHA-256 do token (o token só existe no cookie), `expires_at` (30 dias, pelo relógio do banco), `revoked_at`.
 - `subscriptions` (uma por loja): `status` (`trialing` | `active` | `past_due` | `canceled`), `trial_ends_at`, `current_period_end`, `manual_grant` (loja piloto), campos do gateway nulos até o marco 2.
 - `parties` (pronta, migração `0004`): clientes e fornecedores na mesma tabela, sem marcação de papel (o papel vem do uso). PF/PJ, CPF ou CNPJ opcional e único por loja, nome/razão social, nome fantasia, MEI, regime da PJ (copiado na compra), IE, contato, endereço com código IBGE. Sem exclusão.
