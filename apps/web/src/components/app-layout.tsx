@@ -48,6 +48,7 @@ export function AppLayout({ me, children }: { me: MeResponse; children: ReactNod
           Início
         </NavLink>
         <NavLink to="/app/estoque">Estoque</NavLink>
+        <NavLink to="/app/vendas">Vendas</NavLink>
         <NavLink to="/app/veiculos">Veículos</NavLink>
         <NavLink to="/app/pessoas">Pessoas</NavLink>
         <NavLink to="/app/empresa">Empresa</NavLink>

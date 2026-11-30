@@ -733,3 +733,29 @@ fieldset {
 .totals .negative {
   color: var(--danger);
 }
+
+/* Vendas */
+.payment {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1rem 0.25rem;
+  margin: 0 0 1rem;
+}
+
+.trade-in {
+  border-top: 1px dashed var(--border);
+  padding-top: 0.75rem;
+}
+
+.negative {
+  color: var(--danger);
+}
+
+.payment-sum {
+  margin: 0.5rem 0 1rem;
+}
+
+/* A última linha não repete a borda que os totais já desenham. */
+.costs > li:last-child {
+  border-bottom: 0;
+}

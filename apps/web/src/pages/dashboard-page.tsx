@@ -28,7 +28,8 @@ export function DashboardPage({ me }: { me: MeResponse }) {
         </section>
         <section className="card">
           <h2>Vendas</h2>
-          <p>Venda com comprador, pagamento e veículo na troca. Em breve.</p>
+          <p>Venda com comprador, pagamento e veículo na troca.</p>
+          <Link to="/app/vendas">Ver vendas</Link>
         </section>
       </div>
     </AppLayout>

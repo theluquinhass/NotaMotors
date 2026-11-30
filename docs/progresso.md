@@ -1,5 +1,35 @@
 # Progresso
 
+## 30/11/2026 · Sessão 16 · Bloco Vendas
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+Com isso o bloco Vendas fica completo, e o marco 1 (estoque e vendas, sem nota) fica pronto exceto a publicação.
+
+**Feito**
+
+- Front:
+  - Menu **Vendas** e cartão no painel; botão **Vender** no detalhe do estoque (disponível ou reservado).
+  - Lista com filtros (Em aberto, Rascunhos, Confirmadas, Canceladas, Todas), busca por veículo ou comprador e paginação.
+  - **Nova venda**: veículo vindo do estoque (`?entrada=`) ou escolhido por busca; preço sugerido pelo preço anunciado; comprador por busca; pagamentos dinâmicos; troca com veículo novo (mesmos campos do cadastro) ou já cadastrado, e km; soma dos pagamentos ao vivo (faltam/sobram).
+  - Avisos: preço abaixo do custo total, veículo reservado para outra pessoa, soma diferente do preço.
+  - Detalhe: resumo com custo total e margem; pagamentos (troca com link para o estoque depois de confirmar); rascunho com confirmar, editar (troca volta pelo id do veículo, sem `stockEntryId` no corpo) e descartar com motivo; confirmada com chave da nota externa e cancelar (só o dono; com troca, explica que não dá).
+- Testes: 14 de tela.
+- **Conferido no navegador:** venda do Gol com Fiat Uno na troca (R$ 20.000) + Pix (R$ 32.900) → rascunho → confirmar → Gol vendido e Uno disponível no estoque. Ajustes visuais: espaço abaixo da soma dos pagamentos e linha dupla antes dos totais.
+
+**Observação**
+
+- Ao testar, já havia uma API rodando na porta 3000 (PID 260037) que não foi iniciada nesta sessão; foi usada sem ser encerrada.
+
+**Em aberto (perguntar)**
+
+- Vendedor (papel `seller`) deve ver valor de compra, custos e margem? Hoje vê, inclusive a margem na tela da venda.
+- "Quem vendeu" não tem campo na tela (vai o usuário logado); a API já aceita outro membro da loja. Precisa de lista da equipe (convite de equipe ainda não existe).
+
+**Próximo passo**
+
+Marco 1 pronto exceto a publicação. Opções: (a) publicação (escolher provedor e custo); (b) responder à pergunta do papel vendedor e aplicar; (c) teste de NF-e se houver certificado A1; (d) convite de equipe (vendedores). Perto de 28/12/2026, comparar horas previstas e reais.
+
 ## 30/11/2026 · Sessão 15 · Bloco Vendas
 
 **Horas:** ≈ 1,5 h (ajustar com o tempo real)

@@ -1,4 +1,9 @@
-import { formatPlate, type PartyListResponse, type VehicleListResponse } from '@notamotors/shared';
+import {
+  type StockListResponse,
+  formatPlate,
+  type PartyListResponse,
+  type VehicleListResponse,
+} from '@notamotors/shared';
 import { api } from '../../api/client';
 import type { PickerOption } from '../../components/search-picker';
 import { formatDocument, partyTypeLabel } from '../parties/party-labels';
@@ -28,6 +33,22 @@ export async function searchVehicles(term: string): Promise<PickerOption[]> {
       `${v.manufactureYear}/${v.modelYear}`,
       v.plate ? formatPlate(v.plate) : 'Sem placa',
       `Chassi ${v.chassis}`,
+    ].join(' · '),
+  }));
+}
+
+/** Busca de veículos em estoque (disponíveis ou reservados) para vender. */
+export async function searchStockEntries(term: string): Promise<PickerOption[]> {
+  const data = await api<StockListResponse>(
+    `/stock?${new URLSearchParams({ status: 'open', q: term, page: '1' })}`,
+  );
+  return data.items.map((e) => ({
+    id: e.id,
+    title: vehicleTitle(e.vehicle),
+    meta: [
+      `${e.vehicle.manufactureYear}/${e.vehicle.modelYear}`,
+      e.vehicle.plate ? formatPlate(e.vehicle.plate) : 'Sem placa',
+      e.status === 'reserved' ? 'Reservado' : 'Disponível',
     ].join(' · '),
   }));
 }

@@ -104,11 +104,16 @@ export function StockDetailPage({ me }: { me: MeResponse }) {
             ) : (
               <p>{STOCK_STATUS_LABELS[e.status]}.</p>
             )}
-            {e.status === 'available' && !reserving ? (
+            {e.status !== 'sold' && !reserving ? (
               <div className="section-actions">
-                <button type="button" className="button" onClick={() => setReserving(true)}>
-                  Reservar
-                </button>
+                <Link className="button primary inline" to={`/app/vendas/nova?entrada=${e.id}`}>
+                  Vender
+                </Link>
+                {e.status === 'available' ? (
+                  <button type="button" className="button" onClick={() => setReserving(true)}>
+                    Reservar
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {e.status === 'available' && reserving ? (

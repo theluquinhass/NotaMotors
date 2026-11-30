@@ -7,6 +7,9 @@ import { LoginPage } from './pages/login-page';
 import { NotFoundPage } from './pages/not-found-page';
 import { PartiesListPage } from './pages/parties/parties-list-page';
 import { PartyFormPage } from './pages/parties/party-form-page';
+import { SaleDetailPage } from './pages/sales/sale-detail-page';
+import { SaleNewPage } from './pages/sales/sale-new-page';
+import { SalesListPage } from './pages/sales/sales-list-page';
 import { SignupPage } from './pages/signup-page';
 import { StockDetailPage } from './pages/stock/stock-detail-page';
 import { StockListPage } from './pages/stock/stock-list-page';
@@ -61,6 +64,18 @@ export const routes: RouteObject[] = [
   {
     path: '/app/estoque/:id',
     element: <RequireAccess>{(me) => <StockDetailPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/vendas',
+    element: <RequireAccess>{(me) => <SalesListPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/vendas/nova',
+    element: <RequireAccess>{(me) => <SaleNewPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/vendas/:id',
+    element: <RequireAccess>{(me) => <SaleDetailPage me={me} />}</RequireAccess>,
   },
   {
     path: '/app/veiculos',
