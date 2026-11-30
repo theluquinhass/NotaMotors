@@ -46,3 +46,13 @@ export const sellerFiscalType = pgEnum('seller_fiscal_type', [
 
 /** Quem emitiu a nota de entrada. */
 export const invoiceIssuer = pgEnum('invoice_issuer', ['store', 'seller']);
+
+/** Categoria do custo de preparação (só organização e relatório, sem efeito fiscal). */
+export const preparationCostCategory = pgEnum('preparation_cost_category', [
+  'mechanical',
+  'bodywork',
+  'cleaning',
+  'parts',
+  'documentation',
+  'other',
+]);

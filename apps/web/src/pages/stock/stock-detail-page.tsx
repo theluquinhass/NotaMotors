@@ -17,6 +17,7 @@ import { api, ApiError } from '../../api/client';
 import { AppLayout } from '../../components/app-layout';
 import { formatDate, formatDateTime, formatKm, formatNfeKey } from '../../format';
 import { vehicleTitle } from '../vehicles/vehicle-labels';
+import { CostsSection } from './costs-section';
 import { ReserveForm } from './reserve-form';
 import { StatusBadge } from './status-badge';
 
@@ -192,6 +193,8 @@ export function StockDetailPage({ me }: { me: MeResponse }) {
               {e.acquisition.notes ? <p>{e.acquisition.notes}</p> : null}
             </section>
           ) : null}
+
+          <CostsSection entry={e} onSaved={saved} />
 
           <section className="card" aria-labelledby="history-title">
             <h2 id="history-title">Histórico</h2>

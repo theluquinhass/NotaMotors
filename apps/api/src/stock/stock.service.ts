@@ -11,6 +11,7 @@ import {
   sellerFiscalType,
   STOCK_PAGE_SIZE,
   type AcquisitionResponse,
+  type PreparationCostInput,
   type StockEntryDetailResponse,
   type StockEntryResponse,
   type StockFilter,
@@ -27,7 +28,14 @@ import { isUuid } from '../common/uuid.js';
 import type { Database } from '../db/client.js';
 import { DATABASE } from '../db/database.module.js';
 import { isUniqueViolation } from '../db/errors.js';
-import { acquisitions, parties, statusEvents, stockEntries, vehicles } from '../db/schema/index.js';
+import {
+  acquisitions,
+  parties,
+  preparationCosts,
+  statusEvents,
+  stockEntries,
+  vehicles,
+} from '../db/schema/index.js';
 import { withTenant, type Tx } from '../db/tenant.js';
 import {
   rethrowVehicleDuplicate,
@@ -37,8 +45,10 @@ import {
 
 const NOT_FOUND = 'Veículo não encontrado no estoque';
 const ALREADY_IN_STOCK = 'Este veículo já está no estoque';
+const COST_NOT_FOUND = 'Custo não encontrado';
 
 const sellers = alias(parties, 'seller');
+const suppliers = alias(parties, 'supplier');
 const reservedParties = alias(parties, 'reserved_party');
 
 /** Erro de validação que depende do banco (vendedor, veículo, datas), no campo certo. */
@@ -69,6 +79,12 @@ export class StockService {
         acquisition: acquisitions,
         seller: { id: sellers.id, name: sellers.name },
         reservedParty: { id: reservedParties.id, name: reservedParties.name },
+        // Soma calculada na leitura; NUMERIC como texto para não passar por float.
+        preparationTotal: sql<string>`coalesce((
+          select sum(${preparationCosts.amount}) from ${preparationCosts}
+          where ${preparationCosts.storeId} = ${stockEntries.storeId}
+            and ${preparationCosts.stockEntryId} = ${stockEntries.id}
+        ), 0)::text`,
       })
       .from(stockEntries)
       .innerJoin(
@@ -100,6 +116,7 @@ export class StockService {
     row: Awaited<ReturnType<StockService['selectEntries']>>[number],
   ): StockEntryResponse {
     const { entry, vehicle, acquisition: a, seller, reservedParty } = row;
+    const preparationTotal = moneyFromDecimal(row.preparationTotal);
     const acquisition: AcquisitionResponse | null =
       a && seller
         ? {
@@ -128,6 +145,8 @@ export class StockService {
       reservedUntil: entry.reservedUntil,
       vehicle: toVehicleResponse(vehicle),
       acquisition,
+      preparationTotal,
+      totalCost: (acquisition?.amount ?? 0) + preparationTotal,
       createdAt: entry.createdAt.toISOString(),
       updatedAt: entry.updatedAt.toISOString(),
     };
@@ -200,8 +219,31 @@ export class StockService {
       .from(statusEvents)
       .where(and(eq(statusEvents.storeId, auth.storeId), eq(statusEvents.stockEntryId, id)))
       .orderBy(asc(statusEvents.occurredAt), asc(statusEvents.id));
+    const costs = await tx
+      .select({ cost: preparationCosts, supplier: { id: suppliers.id, name: suppliers.name } })
+      .from(preparationCosts)
+      .leftJoin(
+        suppliers,
+        and(
+          eq(suppliers.storeId, preparationCosts.storeId),
+          eq(suppliers.id, preparationCosts.supplierPartyId),
+        ),
+      )
+      .where(and(eq(preparationCosts.storeId, auth.storeId), eq(preparationCosts.stockEntryId, id)))
+      .orderBy(asc(preparationCosts.incurredOn), asc(preparationCosts.id));
     return {
       ...this.toResponse(row),
+      costs: costs.map(({ cost: c, supplier }) => ({
+        id: c.id,
+        category: c.category,
+        description: c.description,
+        amount: moneyFromDecimal(c.amount),
+        incurredOn: c.incurredOn,
+        supplier,
+        notes: c.notes,
+        createdAt: c.createdAt.toISOString(),
+        updatedAt: c.updatedAt.toISOString(),
+      })),
       events: events.map((e) => ({
         id: e.id,
         fromStatus: e.fromStatus,
@@ -391,5 +433,114 @@ export class StockService {
       note,
       createdBy: auth.userId,
     });
+  }
+
+  /**
+   * Trava a entrada (FOR UPDATE) e confere que ainda pode receber custos: a venda vai usar
+   * o custo total na margem, então depois de vendida os custos ficam fixos.
+   */
+  private async lockEntryForCosts(tx: Tx, auth: AuthContext, entryId: string): Promise<void> {
+    const [entry] = await tx
+      .select({ status: stockEntries.status })
+      .from(stockEntries)
+      .where(and(eq(stockEntries.storeId, auth.storeId), eq(stockEntries.id, entryId)))
+      .for('update')
+      .limit(1);
+    if (!entry) throw new NotFoundException(NOT_FOUND);
+    if (entry.status === 'sold') {
+      throw new ConflictException('Veículo vendido: os custos não podem mais ser alterados');
+    }
+  }
+
+  /** Fornecedor da loja e data que não está no futuro. */
+  private async checkCostInput(tx: Tx, auth: AuthContext, input: PreparationCostInput) {
+    if (input.incurredOn > (await todayInBrazil(tx))) {
+      invalid('incurredOn', 'A data do custo não pode ser no futuro');
+    }
+    if (input.supplierPartyId) {
+      const [supplier] = await tx
+        .select({ id: parties.id })
+        .from(parties)
+        .where(and(eq(parties.storeId, auth.storeId), eq(parties.id, input.supplierPartyId)))
+        .limit(1);
+      if (!supplier) invalid('supplierPartyId', 'Fornecedor não encontrado');
+    }
+  }
+
+  private costValues(input: PreparationCostInput) {
+    return {
+      category: input.category,
+      description: input.description,
+      amount: moneyToDecimal(input.amount),
+      incurredOn: input.incurredOn,
+      supplierPartyId: input.supplierPartyId,
+      notes: input.notes,
+    };
+  }
+
+  addCost(
+    auth: AuthContext,
+    entryId: string,
+    input: PreparationCostInput,
+  ): Promise<StockEntryDetailResponse> {
+    if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
+    return withTenant(this.db, auth, async (tx) => {
+      await this.lockEntryForCosts(tx, auth, entryId);
+      await this.checkCostInput(tx, auth, input);
+      await tx.insert(preparationCosts).values({
+        ...this.costValues(input),
+        storeId: auth.storeId,
+        stockEntryId: entryId,
+        createdBy: auth.userId,
+      });
+      return this.loadDetail(tx, auth, entryId);
+    });
+  }
+
+  updateCost(
+    auth: AuthContext,
+    entryId: string,
+    costId: string,
+    input: PreparationCostInput,
+  ): Promise<StockEntryDetailResponse> {
+    if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
+    if (!isUuid(costId)) throw new NotFoundException(COST_NOT_FOUND);
+    return withTenant(this.db, auth, async (tx) => {
+      await this.lockEntryForCosts(tx, auth, entryId);
+      await this.checkCostInput(tx, auth, input);
+      const [updated] = await tx
+        .update(preparationCosts)
+        .set(this.costValues(input))
+        .where(this.costWhere(auth, entryId, costId))
+        .returning({ id: preparationCosts.id });
+      if (!updated) throw new NotFoundException(COST_NOT_FOUND);
+      return this.loadDetail(tx, auth, entryId);
+    });
+  }
+
+  removeCost(
+    auth: AuthContext,
+    entryId: string,
+    costId: string,
+  ): Promise<StockEntryDetailResponse> {
+    if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
+    if (!isUuid(costId)) throw new NotFoundException(COST_NOT_FOUND);
+    return withTenant(this.db, auth, async (tx) => {
+      await this.lockEntryForCosts(tx, auth, entryId);
+      const [deleted] = await tx
+        .delete(preparationCosts)
+        .where(this.costWhere(auth, entryId, costId))
+        .returning({ id: preparationCosts.id });
+      if (!deleted) throw new NotFoundException(COST_NOT_FOUND);
+      return this.loadDetail(tx, auth, entryId);
+    });
+  }
+
+  private costWhere(auth: AuthContext, entryId: string, costId: string) {
+    return and(
+      eq(preparationCosts.storeId, auth.storeId),
+      eq(preparationCosts.stockEntryId, entryId),
+      eq(preparationCosts.id, costId),
+    );
   }
 }

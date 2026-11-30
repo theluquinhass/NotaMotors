@@ -15,7 +15,13 @@ import {
   type TestApi,
 } from '../../test/http.js';
 import { createDatabase, type Database } from '../db/client.js';
-import { acquisitions, statusEvents, stockEntries, vehicles } from '../db/schema/index.js';
+import {
+  acquisitions,
+  preparationCosts,
+  statusEvents,
+  stockEntries,
+  vehicles,
+} from '../db/schema/index.js';
 import { withTenant } from '../db/tenant.js';
 
 interface ErrorBody {
@@ -397,6 +403,160 @@ describe('stock (purchase entry)', () => {
       expect((await b.browser.post(`/stock/${entry.id}/release`, {})).status).toBe(404);
       const [row] = await admin.select().from(stockEntries).where(eq(stockEntries.id, entry.id));
       expect(row!.status).toBe('available');
+    });
+  });
+
+  describe('preparation costs', () => {
+    async function inStock() {
+      const owner = await signedUpOwner(api.baseUrl);
+      const s = await seller(owner.browser);
+      const { json } = await purchase(owner.browser, {
+        sellerPartyId: s.id,
+        vehicle: newVehicle(),
+        amount: '45.000,50',
+      });
+      return { ...owner, entry: json };
+    }
+
+    const cost = (overrides: Record<string, unknown> = {}) => ({
+      category: 'bodywork',
+      description: 'Pintura do para-choque',
+      amount: '850,00',
+      incurredOn: '2026-11-25',
+      ...overrides,
+    });
+
+    async function addCost(browser: Browser, entryId: string, body: unknown) {
+      const res = await browser.post(`/stock/${entryId}/costs`, body);
+      return { res, json: (await res.json()) as StockEntryDetailResponse & ErrorBody };
+    }
+
+    it('adds costs and returns preparation total and total cost', async () => {
+      const { browser, entry } = await inStock();
+      expect(entry).toMatchObject({ preparationTotal: 0, totalCost: 4_500_050 });
+
+      const workshop = await seller(browser, {
+        kind: 'company',
+        document: await fakeCnpj(),
+        name: 'Funilaria Fictícia',
+        companyTaxRegime: 'simples',
+      });
+      const first = await addCost(browser, entry.id, cost({ supplierPartyId: workshop.id }));
+      expect(first.res.status).toBe(201);
+      const second = await addCost(
+        browser,
+        entry.id,
+        cost({ category: 'cleaning', description: 'Higienização', amount: '0,10' }),
+      );
+      expect(second.json).toMatchObject({ preparationTotal: 85_010, totalCost: 4_585_060 });
+      expect(
+        second.json.costs.map((c) => [c.category, c.amount, c.supplier?.name ?? null]),
+      ).toEqual([
+        ['bodywork', 85_000, 'Funilaria Fictícia'],
+        ['cleaning', 10, null],
+      ]);
+
+      // A lista também traz o total.
+      const list = (await (await browser.get('/stock')).json()) as StockListResponse;
+      expect(list.items[0]).toMatchObject({ preparationTotal: 85_010, totalCost: 4_585_060 });
+    });
+
+    it('edits and deletes a cost', async () => {
+      const { browser, entry } = await inStock();
+      const { json } = await addCost(browser, entry.id, cost());
+      const costId = json.costs[0]!.id;
+
+      const put = await browser.request(
+        'PUT',
+        `/stock/${entry.id}/costs/${costId}`,
+        cost({ amount: '900' }),
+      );
+      expect(put.status).toBe(200);
+      expect(((await put.json()) as StockEntryDetailResponse).preparationTotal).toBe(90_000);
+
+      const del = await browser.request('DELETE', `/stock/${entry.id}/costs/${costId}`);
+      expect(del.status).toBe(200);
+      expect((await del.json()) as StockEntryDetailResponse).toMatchObject({
+        costs: [],
+        preparationTotal: 0,
+      });
+      expect((await browser.request('DELETE', `/stock/${entry.id}/costs/${costId}`)).status).toBe(
+        404,
+      );
+    });
+
+    it('validates: 400 for the body, 422 for future date or supplier of another store', async () => {
+      const { browser, entry } = await inStock();
+      const bad = await addCost(browser, entry.id, cost({ amount: '0', description: '' }));
+      expect(bad.res.status).toBe(400);
+      expect(bad.json.fields).toMatchObject({
+        amount: ['Informe o valor'],
+        description: ['Descreva o custo'],
+      });
+
+      const future = await addCost(browser, entry.id, cost({ incurredOn: '2099-01-01' }));
+      expect(future.res.status).toBe(422);
+      expect(future.json.fields?.incurredOn).toEqual(['A data do custo não pode ser no futuro']);
+
+      const other = await signedUpOwner(api.baseUrl);
+      const stranger = await seller(other.browser);
+      const foreign = await addCost(browser, entry.id, cost({ supplierPartyId: stranger.id }));
+      expect(foreign.res.status).toBe(422);
+      expect(foreign.json.fields?.supplierPartyId).toEqual(['Fornecedor não encontrado']);
+    });
+
+    it('costs are frozen once the vehicle is sold (409)', async () => {
+      const { browser, entry, storeId, userId } = await inStock();
+      const { json } = await addCost(browser, entry.id, cost());
+      const costId = json.costs[0]!.id;
+      await withTenant(app, { storeId, userId }, (tx) =>
+        tx.update(stockEntries).set({ status: 'sold' }).where(eq(stockEntries.id, entry.id)),
+      );
+
+      const message = 'Veículo vendido: os custos não podem mais ser alterados';
+      const add = await addCost(browser, entry.id, cost());
+      expect(add.res.status).toBe(409);
+      expect(add.json.message).toBe(message);
+      expect(
+        (await browser.request('PUT', `/stock/${entry.id}/costs/${costId}`, cost())).status,
+      ).toBe(409);
+      expect((await browser.request('DELETE', `/stock/${entry.id}/costs/${costId}`)).status).toBe(
+        409,
+      );
+    });
+
+    it('store B cannot add, edit or delete costs of store A (404)', async () => {
+      const { browser, entry } = await inStock();
+      const { json } = await addCost(browser, entry.id, cost());
+      const costId = json.costs[0]!.id;
+      const b = await signedUpOwner(api.baseUrl);
+
+      expect((await b.browser.post(`/stock/${entry.id}/costs`, cost())).status).toBe(404);
+      expect(
+        (await b.browser.request('PUT', `/stock/${entry.id}/costs/${costId}`, cost())).status,
+      ).toBe(404);
+      expect((await b.browser.request('DELETE', `/stock/${entry.id}/costs/${costId}`)).status).toBe(
+        404,
+      );
+      const [row] = await admin
+        .select()
+        .from(preparationCosts)
+        .where(eq(preparationCosts.id, costId));
+      expect(row!.amount).toBe('850.00');
+    });
+
+    it('a cost of one entry cannot be changed through another entry of the same store', async () => {
+      const { browser, entry } = await inStock();
+      const s = await seller(browser);
+      const { json: other } = await purchase(browser, {
+        sellerPartyId: s.id,
+        vehicle: newVehicle(),
+      });
+      const { json } = await addCost(browser, entry.id, cost());
+      const costId = json.costs[0]!.id;
+      expect((await browser.request('DELETE', `/stock/${other.id}/costs/${costId}`)).status).toBe(
+        404,
+      );
     });
   });
 

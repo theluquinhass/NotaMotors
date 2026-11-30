@@ -50,6 +50,13 @@
       "when": 1796079192034,
       "tag": "0006_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796080098381,
+      "tag": "0007_preparation_costs",
+      "breakpoints": true
     }
   ]
 }

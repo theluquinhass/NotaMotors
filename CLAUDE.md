@@ -2,7 +2,7 @@
 
 SaaS para quem vende veículos (seminovos, concessionárias 0 km e lojas de motos): estoque, vendas, métricas e NF-e nas regras da reforma tributária. Diferencial proposto: formalização guiada.
 
-Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque em andamento: entrada por compra, reserva e telas prontas; faltam custos de preparação (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
+Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Próximo: Vendas (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
 
 ## Comandos
 
@@ -89,7 +89,7 @@ Loja sem cadastro fiscal completo usa estoque e vendas, mas não emite nota.
 - `vehicles` (pronta, migração `0005`): identidade física (chassi, RENAVAM, placa, marca, modelo, versão, anos, cor, combustível, `category`). Chassi obrigatório (17 caracteres) e único por loja; RENAVAM e placa opcionais (0 km), RENAVAM único por loja. Combustível com lista própria (código da NF-e no marco 2). Sem exclusão.
 - `stock_entries` (pronta, migração `0006`): cada passagem do veículo pelo estoque (status, reserva com pessoa e prazo, data e km de entrada, `asking_price` opcional). Uma entrada aberta (não vendida) por veículo.
 - `acquisitions` (pronta, `0006`): compra ou troca, uma por entrada; vendedor + cópia do tipo fiscal do vendedor na data (PF, MEI, PJ Simples, PJ regular); valor; nota de entrada (chave, número, série, emitente; arquivo quando houver S3). Vendedor sem CPF/CNPJ ou PJ sem regime → 422. `presumed_credit_amount` nulo e `presumed_credit_validated` falso.
-- `preparation_costs`: custos que somam ao veículo.
+- `preparation_costs` (pronta, migração `0007`): custos da entrada de estoque (categoria, descrição, valor, data, fornecedor opcional). Custo total calculado na leitura, nunca gravado. Editar/excluir só enquanto a entrada não foi vendida (409 depois).
 - `status_events` (pronta, `0006`): histórico de status da entrada de estoque. Só cresce: a API não tem `UPDATE`/`DELETE`.
 - `sales`: entrada de estoque, comprador, vendedor, data, preço, status (`draft` | `confirmed` | `cancelled`), `external_invoice_key` (nota emitida fora até o marco 2). No máximo uma venda confirmada por entrada de estoque.
 - `sale_payments`: forma (pix, dinheiro, financiamento, cartão, transferência, `trade_in`) e valor; `trade_in` aponta para uma nova `acquisition`.

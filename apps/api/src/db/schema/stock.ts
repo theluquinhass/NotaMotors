@@ -16,7 +16,13 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { id, timestamps } from './columns.js';
-import { acquisitionKind, invoiceIssuer, sellerFiscalType, stockStatus } from './enums.js';
+import {
+  acquisitionKind,
+  invoiceIssuer,
+  preparationCostCategory,
+  sellerFiscalType,
+  stockStatus,
+} from './enums.js';
 import { parties } from './parties.js';
 import { stores } from './stores.js';
 import { users } from './users.js';
@@ -148,5 +154,42 @@ export const statusEvents = pgTable(
       foreignColumns: [stockEntries.storeId, stockEntries.id],
     }),
     index('status_events_entry_idx').on(t.storeId, t.stockEntryId, t.occurredAt),
+  ],
+);
+
+/**
+ * Custos de preparação de uma entrada de estoque (somam ao custo do veículo).
+ * Editar e excluir só enquanto a entrada não foi vendida (regra na API).
+ */
+export const preparationCosts = pgTable(
+  'preparation_costs',
+  {
+    id: id(),
+    storeId: uuid('store_id')
+      .notNull()
+      .references(() => stores.id),
+    stockEntryId: uuid('stock_entry_id').notNull(),
+    category: preparationCostCategory('category').notNull(),
+    description: text('description').notNull(),
+    amount: money('amount').notNull(),
+    incurredOn: date('incurred_on').notNull(),
+    supplierPartyId: uuid('supplier_party_id'),
+    notes: text('notes'),
+    createdBy: uuid('created_by').references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: 'preparation_costs_stock_entry_fk',
+      columns: [t.storeId, t.stockEntryId],
+      foreignColumns: [stockEntries.storeId, stockEntries.id],
+    }),
+    foreignKey({
+      name: 'preparation_costs_supplier_fk',
+      columns: [t.storeId, t.supplierPartyId],
+      foreignColumns: [parties.storeId, parties.id],
+    }),
+    index('preparation_costs_entry_idx').on(t.storeId, t.stockEntryId, t.incurredOn),
+    check('preparation_costs_amount_ck', sql`${t.amount} > 0`),
   ],
 );

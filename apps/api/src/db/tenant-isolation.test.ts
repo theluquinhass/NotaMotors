@@ -7,6 +7,7 @@ import {
   acquisitions,
   memberships,
   parties,
+  preparationCosts,
   statusEvents,
   stockEntries,
   storeTaxRegimes,
@@ -83,6 +84,14 @@ describe('tenant isolation (RLS)', () => {
         await tx
           .insert(statusEvents)
           .values({ storeId, stockEntryId: entry!.id, toStatus: 'available' });
+        await tx.insert(preparationCosts).values({
+          storeId,
+          stockEntryId: entry!.id,
+          category: 'cleaning',
+          description: 'Custo fictício',
+          amount: '100.00',
+          incurredOn: '2026-11-01',
+        });
         if (storeId === storeB) vehicleB = vehicle!.id;
       });
     }
@@ -114,6 +123,7 @@ describe('tenant isolation (RLS)', () => {
       expect(await tx.select().from(stockEntries)).toEqual([]);
       expect(await tx.select().from(acquisitions)).toEqual([]);
       expect(await tx.select().from(statusEvents)).toEqual([]);
+      expect(await tx.select().from(preparationCosts)).toEqual([]);
     });
     // Fora de transação nenhuma, também nada.
     expect(await app.select().from(stores)).toEqual([]);
@@ -130,6 +140,7 @@ describe('tenant isolation (RLS)', () => {
       expect((await tx.select().from(stockEntries)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(acquisitions)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(statusEvents)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(preparationCosts)).map((r) => r.storeId)).toEqual([storeA]);
     });
   });
 

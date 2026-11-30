@@ -235,6 +235,57 @@ export interface StatusEventResponse {
   note: string | null;
 }
 
+export const PREPARATION_COST_CATEGORIES = [
+  'mechanical',
+  'bodywork',
+  'cleaning',
+  'parts',
+  'documentation',
+  'other',
+] as const;
+export type PreparationCostCategory = (typeof PREPARATION_COST_CATEGORIES)[number];
+
+export const PREPARATION_COST_CATEGORY_LABELS: Record<PreparationCostCategory, string> = {
+  mechanical: 'Mecânica',
+  bodywork: 'Funilaria e pintura',
+  cleaning: 'Limpeza e estética',
+  parts: 'Peças',
+  documentation: 'Documentação e despachante',
+  other: 'Outros',
+};
+
+/** Custo de preparação lançado numa entrada de estoque. */
+export const preparationCostInputSchema = z.object({
+  category: z.enum(PREPARATION_COST_CATEGORIES, { error: 'Escolha a categoria' }),
+  description: z
+    .string({ error: 'Descreva o custo' })
+    .trim()
+    .min(1, { error: 'Descreva o custo' })
+    .max(160, { error: 'Máximo de 160 caracteres' }),
+  amount: positiveMoney('Informe o valor'),
+  incurredOn: isoDateSchema('Data inválida'),
+  supplierPartyId: z
+    .union([z.literal(''), uuidSchema('Fornecedor inválido')])
+    .nullish()
+    .transform((v) => (v ? v : null)),
+  notes: optionalText(2000),
+});
+
+export type PreparationCostFormValues = z.input<typeof preparationCostInputSchema>;
+export type PreparationCostInput = z.infer<typeof preparationCostInputSchema>;
+
+export interface PreparationCostResponse {
+  id: string;
+  category: PreparationCostCategory;
+  description: string;
+  amount: Money;
+  incurredOn: string;
+  supplier: { id: string; name: string } | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface StockEntryResponse {
   id: string;
   status: StockStatus;
@@ -245,12 +296,17 @@ export interface StockEntryResponse {
   reservedUntil: string | null;
   vehicle: VehicleResponse;
   acquisition: AcquisitionResponse | null;
+  /** Soma dos custos de preparação (calculada na leitura, nunca gravada). */
+  preparationTotal: Money;
+  /** Valor da compra + custos de preparação. */
+  totalCost: Money;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface StockEntryDetailResponse extends StockEntryResponse {
   events: StatusEventResponse[];
+  costs: PreparationCostResponse[];
 }
 
 export interface StockListResponse {

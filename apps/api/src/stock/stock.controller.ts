@@ -1,9 +1,22 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  preparationCostInputSchema,
   STOCK_FILTERS,
   stockPurchaseInputSchema,
   stockReleaseInputSchema,
   stockReserveInputSchema,
+  type PreparationCostInput,
   type StockEntryDetailResponse,
   type StockFilter,
   type StockListResponse,
@@ -75,5 +88,34 @@ export class StockController {
     @Body(new ZodValidationPipe(stockReleaseInputSchema)) body: StockReleaseInput,
   ): Promise<StockEntryDetailResponse> {
     return this.stock.release(auth, id, body);
+  }
+
+  @Post(':id/costs')
+  @HttpCode(HttpStatus.CREATED)
+  addCost(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(preparationCostInputSchema)) body: PreparationCostInput,
+  ): Promise<StockEntryDetailResponse> {
+    return this.stock.addCost(auth, id, body);
+  }
+
+  @Put(':id/costs/:costId')
+  updateCost(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Param('costId') costId: string,
+    @Body(new ZodValidationPipe(preparationCostInputSchema)) body: PreparationCostInput,
+  ): Promise<StockEntryDetailResponse> {
+    return this.stock.updateCost(auth, id, costId, body);
+  }
+
+  @Delete(':id/costs/:costId')
+  removeCost(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Param('costId') costId: string,
+  ): Promise<StockEntryDetailResponse> {
+    return this.stock.removeCost(auth, id, costId);
   }
 }

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { sellerFiscalType, stockPurchaseInputSchema, stockReserveInputSchema } from './stock.js';
+import {
+  preparationCostInputSchema,
+  sellerFiscalType,
+  stockPurchaseInputSchema,
+  stockReserveInputSchema,
+} from './stock.js';
 
 const VEHICLE_ID = '01a21cdf-0000-7000-8000-000000000011';
 const SELLER_ID = '01a21cdf-0000-7000-8000-000000000001';
@@ -124,5 +129,38 @@ describe('stockReserveInputSchema', () => {
       stockReserveInputSchema.safeParse({ partyId: SELLER_ID, until: '2026-13-01' }).error
         ?.issues[0]?.message,
     ).toBe('Prazo inválido');
+  });
+});
+
+describe('preparationCostInputSchema', () => {
+  it('parses a cost typed in reais; empty supplier and notes become null', () => {
+    const c = preparationCostInputSchema.parse({
+      category: 'bodywork',
+      description: ' Pintura do para-choque ',
+      amount: '850,00',
+      incurredOn: '2026-11-25',
+      supplierPartyId: '',
+      notes: '',
+    });
+    expect(c).toEqual({
+      category: 'bodywork',
+      description: 'Pintura do para-choque',
+      amount: 85_000,
+      incurredOn: '2026-11-25',
+      supplierPartyId: null,
+      notes: null,
+    });
+    expect(preparationCostInputSchema.parse(c)).toEqual(c);
+  });
+
+  it('requires category, description and a positive amount', () => {
+    const issues = preparationCostInputSchema
+      .safeParse({ category: '', description: '', amount: '0', incurredOn: '2026-11-25' })
+      .error?.issues.map((i) => [i.path.join('.'), i.message]);
+    expect(issues).toEqual([
+      ['category', 'Escolha a categoria'],
+      ['description', 'Descreva o custo'],
+      ['amount', 'Informe o valor'],
+    ]);
   });
 });

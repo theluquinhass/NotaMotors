@@ -1,5 +1,33 @@
 # Progresso
 
+## 30/11/2026 · Sessão 13 · Bloco Estoque
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+Com isso o bloco Estoque fica completo (entrada por compra, reserva, custos e telas).
+
+**Feito**
+
+- Tabela `preparation_costs` aprovada (migração `0007`, com RLS): categoria (`mechanical`, `bodywork`, `cleaning`, `parts`, `documentation`, `other`), descrição, valor, data, fornecedor opcional (FK composta para `parties`). Pertence à entrada de estoque, não ao veículo.
+- Custo total calculado na leitura (nunca gravado): `preparationTotal` e `totalCost` na lista e no detalhe do estoque.
+- API: `POST /api/stock/:id/costs`, `PUT` e `DELETE /api/stock/:id/costs/:costId`; devolvem o detalhe atualizado. Entrada travada com `FOR UPDATE`; depois de vendida, 409 ("Veículo vendido: os custos não podem mais ser alterados"). 422 para data no futuro ou fornecedor de outra loja. Exclusão apaga de verdade (decidido).
+- Front: seção **Custos de preparação** no detalhe: lista, adicionar, editar (valores preenchidos), excluir com confirmação; totais (compra, preparação, custo total) e margem pelo preço anunciado; tudo some quando vendido.
+- Testes: 2 de schema, 6 e2e (totais, editar/excluir, validação, vendido, isolamento, custo de outra entrada), bloco no teste de RLS, 6 de tela.
+- **Conferido no navegador:** liberar reserva (pendente da sessão 12), adicionar custo, totais e margem.
+
+**Decisões tomadas na sessão**
+
+- Custos editáveis e excluíveis só enquanto a entrada não foi vendida; sem histórico de alterações dos custos.
+- Por enquanto dono e vendedor veem e lançam custos (restringir depois com `requireOwner`, se decidido).
+
+**Em aberto (perguntar)**
+
+- Vendedor (papel `seller`) deve ver valor de compra, custos e margem? Hoje vê.
+
+**Próximo passo (sessão 14)**
+
+Bloco **Vendas**: `sales` (rascunho, confirmada, cancelada; no máximo uma confirmada por entrada) e `sale_payments` (formas de pagamento; troca cria uma nova `acquisition`). Mostrar o esquema antes da migração. Comparar horas previstas e reais perto de 28/12/2026.
+
 ## 30/11/2026 · Sessão 12 · Bloco Estoque
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

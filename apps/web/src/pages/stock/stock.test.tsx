@@ -69,6 +69,9 @@ function entry(overrides: Partial<StockEntryDetailResponse> = {}): StockEntryDet
         note: 'Entrada por compra',
       },
     ],
+    costs: [],
+    preparationTotal: 0,
+    totalCost: 4_500_050,
     createdAt: '2026-11-21T00:00:00.000Z',
     updatedAt: '2026-11-21T00:00:00.000Z',
     ...overrides,
@@ -298,7 +301,8 @@ describe('stock entry page', () => {
     mockApi({ ...ME, [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() } });
     renderApp(`/app/estoque/${ENTRY_ID}`);
     expect(await screen.findByRole('heading', { name: 'Volkswagen Gol 1.0 MPI' })).toBeTruthy();
-    expect(screen.getByText('R$ 45.000,50')).toBeTruthy();
+    // Valor da compra aparece na compra e nos totais; sem custos, o total é o próprio valor.
+    expect(screen.getAllByText('R$ 45.000,50')).toHaveLength(3);
     expect(screen.getByText('R$ 52.900,00')).toBeTruthy();
     expect(screen.getByText('52.000 km')).toBeTruthy();
     expect(screen.getByText('Pessoa física')).toBeTruthy();
@@ -374,5 +378,119 @@ describe('stock entry page', () => {
     expect(
       await screen.findByRole('heading', { name: 'Veículo não encontrado no estoque' }),
     ).toBeTruthy();
+  });
+});
+
+describe('preparation costs', () => {
+  const COST_ID = '01a21cdf-0000-7000-8000-000000000041';
+  const withCost = entry({
+    costs: [
+      {
+        id: COST_ID,
+        category: 'bodywork',
+        description: 'Pintura do para-choque',
+        amount: 85_000,
+        incurredOn: '2026-11-25',
+        supplier: { id: SELLER_ID, name: 'Vendedor Fictício' },
+        notes: null,
+        createdAt: '2026-11-25T00:00:00.000Z',
+        updatedAt: '2026-11-25T00:00:00.000Z',
+      },
+    ],
+    preparationTotal: 85_000,
+    totalCost: 4_585_050,
+  });
+
+  it('shows costs, totals and the margin over the asking price', async () => {
+    mockApi({ ...ME, [`GET /stock/${ENTRY_ID}`]: { status: 200, body: withCost } });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    expect(await screen.findByText('Pintura do para-choque')).toBeTruthy();
+    expect(screen.getByText('Funilaria e pintura · 25/11/2026 · Vendedor Fictício')).toBeTruthy();
+    expect(screen.getByText('R$ 45.850,50')).toBeTruthy(); // custo total
+    expect(screen.getByText('R$ 7.049,50')).toBeTruthy(); // 52.900,00 − 45.850,50
+  });
+
+  it('adds a cost and sends the amount in cents', async () => {
+    const calls = mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() },
+      [`POST /stock/${ENTRY_ID}/costs`]: { status: 201, body: withCost },
+      'GET /stock?status=open&q=&page=1': { status: 200, body: list([]) },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar custo' }));
+    fill('Categoria', 'bodywork');
+    fill('Descrição', 'Pintura do para-choque');
+    fill('Valor (R$)', '850,00');
+    fill('Data', '2026-11-25');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar custo' }));
+
+    expect(await screen.findByText('Pintura do para-choque')).toBeTruthy();
+    expect(calls.find((c) => c.key === `POST /stock/${ENTRY_ID}/costs`)?.body).toEqual({
+      category: 'bodywork',
+      description: 'Pintura do para-choque',
+      amount: 85_000,
+      incurredOn: '2026-11-25',
+      supplierPartyId: null,
+      notes: null,
+    });
+    expect(screen.queryByRole('button', { name: 'Salvar custo' })).toBeNull();
+  });
+
+  it('validates the cost before calling the API', async () => {
+    const calls = mockApi({ ...ME, [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() } });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar custo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar custo' }));
+    expect(await screen.findByText('Escolha a categoria')).toBeTruthy();
+    expect(screen.getByText('Descreva o custo')).toBeTruthy();
+    expect(screen.getByText('Informe o valor')).toBeTruthy();
+    expect(calls.some((c) => c.key.startsWith('POST'))).toBe(false);
+  });
+
+  it('edits a cost with the current values filled in', async () => {
+    const calls = mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: withCost },
+      [`PUT /stock/${ENTRY_ID}/costs/${COST_ID}`]: { status: 200, body: withCost },
+      'GET /stock?status=open&q=&page=1': { status: 200, body: list([]) },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Pintura do para-choque' }));
+    expect((screen.getByLabelText('Valor (R$)') as HTMLInputElement).value).toBe('850,00');
+    fill('Valor (R$)', '900');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar custo' }));
+    await waitFor(() =>
+      expect(
+        calls.find((c) => c.key === `PUT /stock/${ENTRY_ID}/costs/${COST_ID}`)?.body,
+      ).toMatchObject({ amount: 90_000, supplierPartyId: SELLER_ID }),
+    );
+  });
+
+  it('deletes a cost only after confirming', async () => {
+    const calls = mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: withCost },
+      [`DELETE /stock/${ENTRY_ID}/costs/${COST_ID}`]: { status: 200, body: entry() },
+      'GET /stock?status=open&q=&page=1': { status: 200, body: list([]) },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Excluir Pintura do para-choque' }));
+    expect(calls.some((c) => c.key.startsWith('DELETE'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão' }));
+    expect(await screen.findByText('Nenhum custo lançado.')).toBeTruthy();
+  });
+
+  it('hides add, edit and delete once the vehicle is sold', async () => {
+    mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: { ...withCost, status: 'sold' } },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    expect(
+      await screen.findByText('Veículo vendido: os custos não podem mais ser alterados.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Adicionar custo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Editar|Excluir/ })).toBeNull();
   });
 });
