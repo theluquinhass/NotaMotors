@@ -1,5 +1,29 @@
 # Progresso
 
+## 30/11/2026 · Sessão 15 · Bloco Vendas
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+Sem mudança de esquema: as colunas da troca já existiam desde a `0008`.
+
+**Feito**
+
+- `packages/shared`: pagamento `trade_in` com `tradeIn` (veículo já cadastrado por id ou novo, mais km); dados de troca descartados nas outras formas; resposta do pagamento traz o veículo, o km e a entrada criada.
+- API:
+  - Rascunho: veículo novo da troca é cadastrado na hora (chassi repetido → 409); já cadastrado precisa ser da loja, não pode ser o próprio veículo vendido, nem estar no estoque, nem aparecer duas vezes (422).
+  - Edição do rascunho mantém a troca pelo id do veículo (a tela deve mandar `vehicleId` ao reabrir).
+  - Confirmação: para cada troca, nova entrada de estoque (disponível, data da venda, km informado) + `acquisition` `trade_in` com o comprador como vendedor e cópia do tipo fiscal dele + evento "Recebido na troca"; o pagamento aponta para a compra criada. Comprador PJ sem regime → 422 só quando há troca. Veículo da troca que entrou no estoque depois do rascunho → 409.
+  - Veículo que a loja já vendeu pode voltar na troca (nova entrada).
+- Testes: 3 de schema, 8 e2e de troca (rascunho, confirmação com a compra criada, edição, recusas, PJ sem regime, conflito na confirmação, carro que volta, cancelamento bloqueado).
+
+**Observação**
+
+- Se o vendedor tirar a troca do rascunho, o veículo cadastrado para ela continua no cadastro de veículos (sem exclusão, como os demais cadastros).
+
+**Próximo passo (sessão 16)**
+
+Telas de vendas: lista (filtros e busca), nova venda a partir do estoque (comprador, preço, pagamentos, troca), detalhe com confirmar, cancelar e nota externa; avisos de venda abaixo do custo e de veículo reservado para outra pessoa.
+
 ## 30/11/2026 · Sessão 14 · Bloco Vendas
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

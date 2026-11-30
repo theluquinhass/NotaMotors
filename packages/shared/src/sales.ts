@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Money } from './money.js';
+import { vehicleInputSchema } from './vehicles.js';
 import { isValidNfeKey, normalizeNfeKey } from './nfe-key.js';
 import {
   isoDateSchema,
@@ -37,14 +38,48 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   trade_in: 'Veículo na troca',
 };
 
-/** Formas aceitas no rascunho por enquanto; a troca entra na sessão seguinte. */
-export const SIMPLE_PAYMENT_METHODS = ['pix', 'cash', 'financing', 'card', 'transfer'] as const;
+/** Veículo recebido na troca: já cadastrado (`vehicleId`) ou novo (`vehicle`), com o km. */
+export const tradeInInputSchema = z
+  .object({
+    vehicleId: z
+      .union([z.literal(''), uuidSchema('Veículo inválido')])
+      .nullish()
+      .transform((v) => (v ? v : null)),
+    vehicle: vehicleInputSchema.nullish().transform((v) => v ?? null),
+    km: z.coerce
+      .number<string | number>({ error: 'Quilometragem inválida' })
+      .int({ error: 'Quilometragem inválida' })
+      .min(0, { error: 'Quilometragem inválida' })
+      .max(9_999_999, { error: 'Quilometragem inválida' }),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.vehicleId === !v.vehicle) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['vehicleId'],
+        message: 'Escolha um veículo cadastrado ou cadastre o veículo da troca',
+      });
+    }
+  });
 
-export const salePaymentInputSchema = z.object({
-  method: z.enum(SIMPLE_PAYMENT_METHODS, { error: 'Escolha a forma de pagamento' }),
-  amount: positiveMoneySchema('Informe o valor'),
-  notes: optionalTextSchema(200),
-});
+export const salePaymentInputSchema = z
+  .object({
+    method: z.enum(PAYMENT_METHODS, { error: 'Escolha a forma de pagamento' }),
+    amount: positiveMoneySchema('Informe o valor'),
+    tradeIn: tradeInInputSchema.nullish().transform((v) => v ?? null),
+    notes: optionalTextSchema(200),
+  })
+  .superRefine((p, ctx) => {
+    if (p.method === 'trade_in' && !p.tradeIn) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['tradeIn'],
+        message: 'Informe o veículo recebido na troca',
+      });
+    }
+  })
+  // Dados de troca só valem para a forma "troca".
+  .transform((p) => ({ ...p, tradeIn: p.method === 'trade_in' ? p.tradeIn : null }));
 
 const saleFields = {
   buyerPartyId: uuidSchema('Escolha o comprador'),
@@ -97,6 +132,20 @@ export interface SalePaymentResponse {
   id: string;
   method: PaymentMethod;
   amount: Money;
+  tradeIn: {
+    vehicle: {
+      id: string;
+      brand: string;
+      model: string;
+      version: string | null;
+      plate: string | null;
+      manufactureYear: number;
+      modelYear: number;
+    };
+    km: number;
+    /** Entrada de estoque criada na confirmação (null no rascunho). */
+    stockEntryId: string | null;
+  } | null;
   notes: string | null;
 }
 

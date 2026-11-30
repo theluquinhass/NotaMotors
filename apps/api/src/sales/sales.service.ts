@@ -8,6 +8,7 @@ import {
 import {
   formatBrl,
   moneyFromDecimal,
+  sellerFiscalType,
   moneyToDecimal,
   SALES_PAGE_SIZE,
   type SaleCancelInput,
@@ -40,13 +41,14 @@ import {
   vehicles,
 } from '../db/schema/index.js';
 import { withTenant, type Tx } from '../db/tenant.js';
-import { vehicleSearchFilter } from '../vehicles/vehicles.service.js';
+import { rethrowVehicleDuplicate, vehicleSearchFilter } from '../vehicles/vehicles.service.js';
 
 const NOT_FOUND = 'Venda não encontrada';
 const OPEN_SALE_EXISTS = 'Já existe uma venda em aberto para este veículo';
 
 const buyers = alias(parties, 'buyer');
 const reservedParties = alias(parties, 'reserved_party');
+const tradeInVehicles = alias(vehicles, 'trade_in_vehicle');
 
 function invalid(field: string, message: string): never {
   throw new UnprocessableEntityException({ message, fields: { [field]: [message] } });
@@ -124,19 +126,49 @@ export class SalesService {
     const ids = rows.map((r) => r.sale.id);
     const payments = ids.length
       ? await tx
-          .select()
+          .select({
+            payment: salePayments,
+            vehicle: {
+              id: tradeInVehicles.id,
+              brand: tradeInVehicles.brand,
+              model: tradeInVehicles.model,
+              version: tradeInVehicles.version,
+              plate: tradeInVehicles.plate,
+              manufactureYear: tradeInVehicles.manufactureYear,
+              modelYear: tradeInVehicles.modelYear,
+            },
+            tradeInEntryId: acquisitions.stockEntryId,
+          })
           .from(salePayments)
+          .leftJoin(
+            tradeInVehicles,
+            and(
+              eq(tradeInVehicles.storeId, salePayments.storeId),
+              eq(tradeInVehicles.id, salePayments.tradeInVehicleId),
+            ),
+          )
+          .leftJoin(
+            acquisitions,
+            and(
+              eq(acquisitions.storeId, salePayments.storeId),
+              eq(acquisitions.id, salePayments.tradeInAcquisitionId),
+            ),
+          )
           .where(and(eq(salePayments.storeId, auth.storeId), inArray(salePayments.saleId, ids)))
           .orderBy(asc(salePayments.createdAt), asc(salePayments.id))
       : [];
 
     return rows.map(({ sale: s, entry, reservedParty, totalCost, vehicle, buyer, salesperson }) => {
       const own = payments
-        .filter((p) => p.saleId === s.id)
-        .map((p) => ({
+        .filter(({ payment: p }) => p.saleId === s.id)
+        .map(({ payment: p, vehicle, tradeInEntryId }) => ({
           id: p.id,
           method: p.method,
           amount: moneyFromDecimal(p.amount),
+          tradeIn:
+            vehicle && p.tradeInKm !== null
+              ? { vehicle, km: p.tradeInKm, stockEntryId: tradeInEntryId }
+              : null,
           notes: p.notes,
         }));
       return {
@@ -256,23 +288,77 @@ export class SalesService {
     return salespersonId;
   }
 
+  /**
+   * Grava os pagamentos. Troca: veículo novo é cadastrado agora; já cadastrado precisa ser
+   * da loja, não pode ser o veículo vendido nem estar no estoque.
+   */
   private async insertPayments(
     tx: Tx,
     auth: AuthContext,
     saleId: string,
+    soldVehicleId: string,
     payments: SaleUpdateInput['payments'],
   ) {
-    if (!payments.length) return;
-    await tx.insert(salePayments).values(
-      payments.map((p) => ({
+    const seen = new Set<string>();
+    for (const p of payments) {
+      let tradeInVehicleId: string | null = null;
+      if (p.tradeIn) {
+        if (p.tradeIn.vehicle) {
+          const [created] = await tx
+            .insert(vehicles)
+            .values({ ...p.tradeIn.vehicle, storeId: auth.storeId, createdBy: auth.userId })
+            .returning({ id: vehicles.id });
+          tradeInVehicleId = created!.id;
+        } else {
+          tradeInVehicleId = p.tradeIn.vehicleId!;
+          const [existing] = await tx
+            .select({ id: vehicles.id })
+            .from(vehicles)
+            .where(and(eq(vehicles.storeId, auth.storeId), eq(vehicles.id, tradeInVehicleId)))
+            .limit(1);
+          if (!existing) invalid('payments', 'Veículo da troca não encontrado');
+          if (tradeInVehicleId === soldVehicleId) {
+            invalid('payments', 'O veículo da troca não pode ser o próprio veículo vendido');
+          }
+          const [open] = await tx
+            .select({ id: stockEntries.id })
+            .from(stockEntries)
+            .where(
+              and(
+                eq(stockEntries.storeId, auth.storeId),
+                eq(stockEntries.vehicleId, tradeInVehicleId),
+                ne(stockEntries.status, 'sold'),
+              ),
+            )
+            .limit(1);
+          if (open) invalid('payments', 'O veículo da troca já está no estoque da loja');
+        }
+        if (seen.has(tradeInVehicleId)) {
+          invalid('payments', 'O mesmo veículo aparece duas vezes na troca');
+        }
+        seen.add(tradeInVehicleId);
+      }
+      await tx.insert(salePayments).values({
         storeId: auth.storeId,
         saleId,
         method: p.method,
         amount: moneyToDecimal(p.amount),
+        tradeInVehicleId,
+        tradeInKm: p.tradeIn?.km ?? null,
         notes: p.notes,
         createdBy: auth.userId,
-      })),
-    );
+      });
+    }
+  }
+
+  /** Veículo da entrada que está sendo vendida. */
+  private async vehicleOfEntry(tx: Tx, auth: AuthContext, entryId: string): Promise<string> {
+    const [row] = await tx
+      .select({ vehicleId: stockEntries.vehicleId })
+      .from(stockEntries)
+      .where(and(eq(stockEntries.storeId, auth.storeId), eq(stockEntries.id, entryId)))
+      .limit(1);
+    return row!.vehicleId;
   }
 
   /** Rascunho de venda. Não muda o estoque. */
@@ -280,7 +366,7 @@ export class SalesService {
     try {
       return await withTenant(this.db, auth, async (tx) => {
         const [entry] = await tx
-          .select({ status: stockEntries.status })
+          .select({ status: stockEntries.status, vehicleId: stockEntries.vehicleId })
           .from(stockEntries)
           .where(
             and(eq(stockEntries.storeId, auth.storeId), eq(stockEntries.id, input.stockEntryId)),
@@ -304,14 +390,14 @@ export class SalesService {
             createdBy: auth.userId,
           })
           .returning({ id: sales.id });
-        await this.insertPayments(tx, auth, sale!.id, input.payments);
+        await this.insertPayments(tx, auth, sale!.id, entry.vehicleId, input.payments);
         return this.loadOne(tx, auth, sale!.id);
       });
     } catch (error) {
       if (isUniqueViolation(error, 'sales_open_stock_entry_uq')) {
         throw new ConflictException(OPEN_SALE_EXISTS);
       }
-      throw error;
+      rethrowVehicleDuplicate(error);
     }
   }
 
@@ -338,89 +424,154 @@ export class SalesService {
   }
 
   /** Edita o rascunho: dados e pagamentos (os pagamentos são substituídos). */
-  update(auth: AuthContext, id: string, input: SaleUpdateInput): Promise<SaleResponse> {
+  async update(auth: AuthContext, id: string, input: SaleUpdateInput): Promise<SaleResponse> {
     if (!isUuid(id)) throw new NotFoundException(NOT_FOUND);
-    return withTenant(this.db, auth, async (tx) => {
-      const sale = await this.lockSale(tx, auth, id);
-      if (sale.status !== 'draft') {
-        throw new ConflictException('Só é possível editar uma venda em rascunho');
-      }
-      const salespersonUserId = await this.checkSaleFields(tx, auth, input);
-      await tx
-        .update(sales)
-        .set({
-          buyerPartyId: input.buyerPartyId,
-          salespersonUserId,
-          soldOn: input.soldOn,
-          price: moneyToDecimal(input.price),
-          notes: input.notes,
-        })
-        .where(and(eq(sales.storeId, auth.storeId), eq(sales.id, id)));
-      await tx
-        .delete(salePayments)
-        .where(and(eq(salePayments.storeId, auth.storeId), eq(salePayments.saleId, id)));
-      await this.insertPayments(tx, auth, id, input.payments);
-      return this.loadOne(tx, auth, id);
-    });
+    try {
+      return await withTenant(this.db, auth, async (tx) => {
+        const sale = await this.lockSale(tx, auth, id);
+        if (sale.status !== 'draft') {
+          throw new ConflictException('Só é possível editar uma venda em rascunho');
+        }
+        const salespersonUserId = await this.checkSaleFields(tx, auth, input);
+        await tx
+          .update(sales)
+          .set({
+            buyerPartyId: input.buyerPartyId,
+            salespersonUserId,
+            soldOn: input.soldOn,
+            price: moneyToDecimal(input.price),
+            notes: input.notes,
+          })
+          .where(and(eq(sales.storeId, auth.storeId), eq(sales.id, id)));
+        await tx
+          .delete(salePayments)
+          .where(and(eq(salePayments.storeId, auth.storeId), eq(salePayments.saleId, id)));
+        const soldVehicleId = await this.vehicleOfEntry(tx, auth, sale.stockEntryId);
+        await this.insertPayments(tx, auth, id, soldVehicleId, input.payments);
+        return this.loadOne(tx, auth, id);
+      });
+    } catch (error) {
+      rethrowVehicleDuplicate(error);
+    }
   }
 
   /**
    * Confirma a venda numa transação: confere comprador e pagamentos, marca a entrada como
    * vendida (limpando a reserva) e registra no histórico.
    */
-  confirm(auth: AuthContext, id: string): Promise<SaleResponse> {
+  async confirm(auth: AuthContext, id: string): Promise<SaleResponse> {
     if (!isUuid(id)) throw new NotFoundException(NOT_FOUND);
-    return withTenant(this.db, auth, async (tx) => {
-      const sale = await this.lockSale(tx, auth, id);
-      if (sale.status !== 'draft') {
-        throw new ConflictException(
-          sale.status === 'confirmed' ? 'Esta venda já foi confirmada' : 'Esta venda foi cancelada',
-        );
-      }
-      const entry = await this.lockEntry(tx, auth, sale.stockEntryId);
-      if (entry.status === 'sold') throw new ConflictException('Este veículo já foi vendido');
+    try {
+      return await withTenant(this.db, auth, async (tx) => {
+        const sale = await this.lockSale(tx, auth, id);
+        if (sale.status !== 'draft') {
+          throw new ConflictException(
+            sale.status === 'confirmed'
+              ? 'Esta venda já foi confirmada'
+              : 'Esta venda foi cancelada',
+          );
+        }
+        const entry = await this.lockEntry(tx, auth, sale.stockEntryId);
+        if (entry.status === 'sold') throw new ConflictException('Este veículo já foi vendido');
 
-      const [buyer] = await tx
-        .select({ document: parties.document })
-        .from(parties)
-        .where(and(eq(parties.storeId, auth.storeId), eq(parties.id, sale.buyerPartyId)))
-        .limit(1);
-      if (!buyer?.document) {
-        invalid('buyerPartyId', 'Complete o CPF/CNPJ do comprador antes de confirmar a venda');
-      }
+        const [buyer] = await tx
+          .select()
+          .from(parties)
+          .where(and(eq(parties.storeId, auth.storeId), eq(parties.id, sale.buyerPartyId)))
+          .limit(1);
+        if (!buyer?.document) {
+          invalid('buyerPartyId', 'Complete o CPF/CNPJ do comprador antes de confirmar a venda');
+        }
 
-      const payments = await tx
-        .select({ amount: salePayments.amount })
-        .from(salePayments)
-        .where(and(eq(salePayments.storeId, auth.storeId), eq(salePayments.saleId, id)));
-      const price = moneyFromDecimal(sale.price);
-      const paid = payments.reduce((sum, p) => sum + moneyFromDecimal(p.amount), 0);
-      if (!payments.length) invalid('payments', 'Informe como a venda foi paga');
-      if (paid !== price) {
-        invalid(
-          'payments',
-          `A soma dos pagamentos (${formatBrl(paid)}) precisa ser igual ao preço (${formatBrl(price)})`,
-        );
-      }
+        const payments = await tx
+          .select()
+          .from(salePayments)
+          .where(and(eq(salePayments.storeId, auth.storeId), eq(salePayments.saleId, id)));
+        const price = moneyFromDecimal(sale.price);
+        const paid = payments.reduce((sum, p) => sum + moneyFromDecimal(p.amount), 0);
+        if (!payments.length) invalid('payments', 'Informe como a venda foi paga');
+        if (paid !== price) {
+          invalid(
+            'payments',
+            `A soma dos pagamentos (${formatBrl(paid)}) precisa ser igual ao preço (${formatBrl(price)})`,
+          );
+        }
 
-      await tx
-        .update(stockEntries)
-        .set({ status: 'sold', reservedPartyId: null, reservedUntil: null })
-        .where(and(eq(stockEntries.storeId, auth.storeId), eq(stockEntries.id, entry.id)));
-      await tx.insert(statusEvents).values({
-        storeId: auth.storeId,
-        stockEntryId: entry.id,
-        fromStatus: entry.status,
-        toStatus: 'sold',
-        note: 'Venda confirmada',
-        createdBy: auth.userId,
+        const tradeIns = payments.filter((p) => p.method === 'trade_in');
+        if (tradeIns.length) {
+          // Na troca, o comprador é quem vende o veículo recebido: o tipo fiscal dele é copiado.
+          const fiscal = sellerFiscalType(buyer);
+          if (!fiscal.ok) {
+            invalid(
+              'buyerPartyId',
+              'Informe o regime tributário do comprador (PJ): ele vende o veículo da troca',
+            );
+          }
+          for (const p of tradeIns) {
+            const [tradeEntry] = await tx
+              .insert(stockEntries)
+              .values({
+                storeId: auth.storeId,
+                vehicleId: p.tradeInVehicleId!,
+                status: 'available',
+                entryDate: sale.soldOn,
+                entryKm: p.tradeInKm!,
+                createdBy: auth.userId,
+              })
+              .returning({ id: stockEntries.id });
+            const [acquisition] = await tx
+              .insert(acquisitions)
+              .values({
+                storeId: auth.storeId,
+                stockEntryId: tradeEntry!.id,
+                kind: 'trade_in',
+                sellerPartyId: buyer.id,
+                sellerFiscalType: fiscal.type,
+                acquiredOn: sale.soldOn,
+                amount: p.amount,
+                createdBy: auth.userId,
+              })
+              .returning({ id: acquisitions.id });
+            await tx.insert(statusEvents).values({
+              storeId: auth.storeId,
+              stockEntryId: tradeEntry!.id,
+              fromStatus: null,
+              toStatus: 'available',
+              note: 'Recebido na troca',
+              createdBy: auth.userId,
+            });
+            await tx
+              .update(salePayments)
+              .set({ tradeInAcquisitionId: acquisition!.id })
+              .where(and(eq(salePayments.storeId, auth.storeId), eq(salePayments.id, p.id)));
+          }
+        }
+
+        await tx
+          .update(stockEntries)
+          .set({ status: 'sold', reservedPartyId: null, reservedUntil: null })
+          .where(and(eq(stockEntries.storeId, auth.storeId), eq(stockEntries.id, entry.id)));
+        await tx.insert(statusEvents).values({
+          storeId: auth.storeId,
+          stockEntryId: entry.id,
+          fromStatus: entry.status,
+          toStatus: 'sold',
+          note: 'Venda confirmada',
+          createdBy: auth.userId,
+        });
+        await tx
+          .update(sales)
+          .set({ status: 'confirmed', confirmedAt: sql`now()` })
+          .where(and(eq(sales.storeId, auth.storeId), eq(sales.id, id)));
+        return this.loadOne(tx, auth, id);
       });
-      await tx
-        .update(sales)
-        .set({ status: 'confirmed', confirmedAt: sql`now()` })
-        .where(and(eq(sales.storeId, auth.storeId), eq(sales.id, id)));
-      return this.loadOne(tx, auth, id);
-    });
+    } catch (error) {
+      // O veículo da troca entrou no estoque depois do rascunho.
+      if (isUniqueViolation(error, 'stock_entries_open_vehicle_uq')) {
+        throw new ConflictException('O veículo da troca já está no estoque da loja');
+      }
+      throw error;
+    }
   }
 
   /**

@@ -22,14 +22,14 @@ describe('saleCreateInputSchema', () => {
       price: 5_290_000,
       salespersonUserId: null,
       payments: [
-        { method: 'pix', amount: 1_000_000, notes: null },
-        { method: 'financing', amount: 4_290_000, notes: 'Banco fictício' },
+        { method: 'pix', amount: 1_000_000, tradeIn: null, notes: null },
+        { method: 'financing', amount: 4_290_000, tradeIn: null, notes: 'Banco fictício' },
       ],
     });
     expect(saleCreateInputSchema.parse(s)).toEqual(s);
   });
 
-  it('rejects trade-in for now, zero amounts and a missing buyer', () => {
+  it('rejects zero amounts, a missing buyer and a trade-in without vehicle', () => {
     const issues = saleCreateInputSchema
       .safeParse({
         ...base,
@@ -39,9 +39,52 @@ describe('saleCreateInputSchema', () => {
       .error?.issues.map((i) => [i.path.join('.'), i.message]);
     expect(issues).toEqual([
       ['buyerPartyId', 'Escolha o comprador'],
-      ['payments.0.method', 'Escolha a forma de pagamento'],
       ['payments.0.amount', 'Informe o valor'],
+      ['payments.0.tradeIn', 'Informe o veículo recebido na troca'],
     ]);
+    const noVehicle = saleCreateInputSchema
+      .safeParse({ ...base, payments: [{ method: 'trade_in', amount: '20.000' }] })
+      .error?.issues.map((i) => [i.path.join('.'), i.message]);
+    expect(noVehicle).toEqual([['payments.0.tradeIn', 'Informe o veículo recebido na troca']]);
+  });
+
+  it('accepts a trade-in with a new vehicle or an existing one, never both', () => {
+    const vehicle = {
+      category: 'car',
+      chassis: '9bwzzz377vt004251',
+      brand: 'Fiat',
+      model: 'Uno',
+      manufactureYear: '2012',
+      modelYear: '2013',
+    };
+    const s = saleCreateInputSchema.parse({
+      ...base,
+      payments: [{ method: 'trade_in', amount: '20.000', tradeIn: { vehicle, km: '98000' } }],
+    });
+    expect(s.payments[0]).toMatchObject({
+      method: 'trade_in',
+      amount: 2_000_000,
+      tradeIn: { vehicleId: null, km: 98000, vehicle: { chassis: '9BWZZZ377VT004251' } },
+    });
+    expect(saleCreateInputSchema.parse(s)).toEqual(s);
+
+    const both = saleCreateInputSchema.safeParse({
+      ...base,
+      payments: [
+        { method: 'trade_in', amount: '1', tradeIn: { vehicle, vehicleId: ENTRY_ID, km: 0 } },
+      ],
+    });
+    expect(both.error?.issues[0]?.message).toBe(
+      'Escolha um veículo cadastrado ou cadastre o veículo da troca',
+    );
+  });
+
+  it('drops trade-in data from other payment methods', () => {
+    const s = saleCreateInputSchema.parse({
+      ...base,
+      payments: [{ method: 'pix', amount: '1', tradeIn: { vehicleId: ENTRY_ID, km: 0 } }],
+    });
+    expect(s.payments[0]!.tradeIn).toBeNull();
   });
 });
 

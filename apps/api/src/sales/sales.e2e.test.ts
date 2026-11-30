@@ -3,6 +3,7 @@ import type {
   SaleListResponse,
   SaleResponse,
   StockEntryDetailResponse,
+  StockListResponse,
 } from '@notamotors/shared';
 import * as argon2 from 'argon2';
 import { eq } from 'drizzle-orm';
@@ -10,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   Browser,
   fakeChassis,
+  fakeCnpj,
   fakeCpf,
   signedUpOwner,
   startApi,
@@ -333,6 +335,252 @@ describe('sales', () => {
     expect(byBuyer.total).toBe(2);
     const byPlate = (await (await browser.get('/sales?q=vnd1a')).json()) as SaleListResponse;
     expect(byPlate.items.map((s) => s.id)).toEqual([second.id]);
+  });
+
+  describe('trade-in', () => {
+    const tradeVehicle = (overrides: Record<string, unknown> = {}) => ({
+      category: 'car',
+      chassis: fakeChassis(),
+      plate: 'TRC1B23',
+      brand: 'Fiat',
+      model: 'Uno',
+      manufactureYear: 2012,
+      modelYear: 2013,
+      ...overrides,
+    });
+
+    const withTradeIn = (
+      entryId: string,
+      buyerId: string,
+      tradeIn: Record<string, unknown>,
+      overrides: Record<string, unknown> = {},
+    ) =>
+      draftBody(entryId, buyerId, {
+        payments: [
+          { method: 'trade_in', amount: '20.000,00', tradeIn },
+          { method: 'pix', amount: '32.900,00' },
+        ],
+        ...overrides,
+      });
+
+    it('registers the trade-in vehicle in the draft without touching the stock', async () => {
+      const { browser, entry, buyer } = await storeWithCar();
+      const { res, json } = await draft(
+        browser,
+        withTradeIn(entry.id, buyer.id, { vehicle: tradeVehicle(), km: 98000 }),
+      );
+      expect(res.status).toBe(201);
+      expect(json.payments[0]).toMatchObject({
+        method: 'trade_in',
+        amount: 2_000_000,
+        tradeIn: {
+          vehicle: { brand: 'Fiat', model: 'Uno', plate: 'TRC1B23' },
+          km: 98000,
+          stockEntryId: null,
+        },
+      });
+      const stock = (await (await browser.get('/stock?status=all')).json()) as StockListResponse;
+      expect(stock.total).toBe(1);
+    });
+
+    it('on confirm, the trade-in vehicle enters the stock bought from the buyer', async () => {
+      const { browser, entry, buyer } = await storeWithCar();
+      const { json } = await draft(
+        browser,
+        withTradeIn(entry.id, buyer.id, { vehicle: tradeVehicle(), km: 98000 }),
+      );
+      const res = await browser.post(`/sales/${json.id}/confirm`);
+      expect(res.status).toBe(200);
+      const confirmed = (await res.json()) as SaleResponse;
+      const tradeEntryId = confirmed.payments[0]!.tradeIn!.stockEntryId;
+      expect(tradeEntryId).not.toBeNull();
+
+      const tradeEntry = await entryOf(browser, tradeEntryId!);
+      expect(tradeEntry).toMatchObject({
+        status: 'available',
+        entryDate: '2026-11-29',
+        entryKm: 98000,
+        vehicle: { model: 'Uno' },
+        acquisition: {
+          kind: 'trade_in',
+          seller: { id: buyer.id, name: 'Comprador Fictício' },
+          sellerFiscalType: 'person',
+          acquiredOn: '2026-11-29',
+          amount: 2_000_000,
+          presumedCreditAmount: null,
+          presumedCreditValidated: false,
+        },
+        totalCost: 2_000_000,
+      });
+      expect(tradeEntry.events.map((e) => [e.fromStatus, e.toStatus, e.note])).toEqual([
+        [null, 'available', 'Recebido na troca'],
+      ]);
+      expect((await entryOf(browser, entry.id)).status).toBe('sold');
+    });
+
+    it('editing the draft keeps the trade-in vehicle by id (no duplicate chassis)', async () => {
+      const { browser, entry, buyer } = await storeWithCar();
+      const { json } = await draft(
+        browser,
+        withTradeIn(entry.id, buyer.id, { vehicle: tradeVehicle(), km: 98000 }),
+      );
+      const vehicleId = json.payments[0]!.tradeIn!.vehicle.id;
+      const res = await browser.request(
+        'PUT',
+        `/sales/${json.id}`,
+        withTradeIn(entry.id, buyer.id, { vehicleId, km: 99000 }),
+      );
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as SaleResponse).payments[0]!.tradeIn).toMatchObject({
+        vehicle: { id: vehicleId },
+        km: 99000,
+      });
+    });
+
+    it('refuses the sold vehicle itself, a vehicle in stock, the same vehicle twice and a duplicate chassis', async () => {
+      const { browser, entry, buyer } = await storeWithCar();
+      const self = await draft(
+        browser,
+        withTradeIn(entry.id, buyer.id, { vehicleId: entry.vehicle.id, km: 0 }),
+      );
+      expect(self.res.status).toBe(422);
+      expect(self.json.fields?.payments).toEqual([
+        'O veículo da troca não pode ser o próprio veículo vendido',
+      ]);
+
+      // Outro carro já no estoque.
+      const supplier = await person(browser);
+      const other = (await (
+        await browser.post('/stock/purchases', {
+          sellerPartyId: supplier.id,
+          vehicle: tradeVehicle(),
+          acquiredOn: '2026-11-20',
+          entryDate: '2026-11-20',
+          entryKm: 0,
+          amount: 1_000_000,
+        })
+      ).json()) as StockEntryDetailResponse;
+      const inStock = await draft(
+        browser,
+        withTradeIn(entry.id, buyer.id, { vehicleId: other.vehicle.id, km: 0 }),
+      );
+      expect(inStock.res.status).toBe(422);
+      expect(inStock.json.fields?.payments).toEqual([
+        'O veículo da troca já está no estoque da loja',
+      ]);
+
+      const v = (await (await browser.post('/vehicles', tradeVehicle())).json()) as { id: string };
+      const twice = await draft(
+        browser,
+        draftBody(entry.id, buyer.id, {
+          payments: [
+            { method: 'trade_in', amount: '1', tradeIn: { vehicleId: v.id, km: 0 } },
+            { method: 'trade_in', amount: '1', tradeIn: { vehicleId: v.id, km: 0 } },
+          ],
+        }),
+      );
+      expect(twice.res.status).toBe(422);
+      expect(twice.json.fields?.payments).toEqual(['O mesmo veículo aparece duas vezes na troca']);
+
+      const dup = await draft(
+        browser,
+        withTradeIn(entry.id, buyer.id, {
+          vehicle: tradeVehicle({ chassis: other.vehicle.chassis }),
+          km: 0,
+        }),
+      );
+      expect(dup.res.status).toBe(409);
+      expect(dup.json.message).toBe('Já existe um veículo com este chassi nesta loja');
+    });
+
+    it('a company buyer without tax regime can buy, but not trade in a vehicle', async () => {
+      const { browser, entry } = await storeWithCar();
+      const company = await person(browser, {
+        kind: 'company',
+        document: await fakeCnpj(),
+        name: 'Empresa Sem Regime',
+      });
+      const { json } = await draft(
+        browser,
+        withTradeIn(entry.id, company.id, { vehicle: tradeVehicle(), km: 1000 }),
+      );
+      const res = await browser.post(`/sales/${json.id}/confirm`);
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as ErrorBody).fields?.buyerPartyId).toEqual([
+        'Informe o regime tributário do comprador (PJ): ele vende o veículo da troca',
+      ]);
+      // Nada mudou no estoque.
+      expect((await entryOf(browser, entry.id)).status).toBe('available');
+
+      await browser.request('PUT', `/sales/${json.id}`, draftBody(entry.id, company.id));
+      expect((await browser.post(`/sales/${json.id}/confirm`)).status).toBe(200);
+    });
+
+    it('if the trade-in vehicle entered the stock after the draft, confirm is refused (409)', async () => {
+      const { browser, entry, buyer } = await storeWithCar();
+      const v = (await (await browser.post('/vehicles', tradeVehicle())).json()) as { id: string };
+      const { json } = await draft(
+        browser,
+        withTradeIn(entry.id, buyer.id, { vehicleId: v.id, km: 0 }),
+      );
+      const supplier = await person(browser);
+      await browser.post('/stock/purchases', {
+        sellerPartyId: supplier.id,
+        vehicleId: v.id,
+        acquiredOn: '2026-11-20',
+        entryDate: '2026-11-20',
+        entryKm: 0,
+        amount: 1_000_000,
+      });
+      const res = await browser.post(`/sales/${json.id}/confirm`);
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as ErrorBody).message).toBe(
+        'O veículo da troca já está no estoque da loja',
+      );
+      expect((await entryOf(browser, entry.id)).status).toBe('available');
+    });
+
+    it('a vehicle the store sold before can come back as a trade-in', async () => {
+      const first = await storeWithCar();
+      const { json: sale1 } = await draft(first.browser, draftBody(first.entry.id, first.buyer.id));
+      await first.browser.post(`/sales/${sale1.id}/confirm`);
+
+      // Mesmo carro volta na troca de uma segunda venda.
+      const supplier = await person(first.browser);
+      const second = (await (
+        await first.browser.post('/stock/purchases', {
+          sellerPartyId: supplier.id,
+          vehicle: tradeVehicle(),
+          acquiredOn: '2026-11-20',
+          entryDate: '2026-11-20',
+          entryKm: 0,
+          amount: 3_000_000,
+        })
+      ).json()) as StockEntryDetailResponse;
+      const { json: sale2 } = await draft(
+        first.browser,
+        withTradeIn(second.id, first.buyer.id, { vehicleId: first.entry.vehicle.id, km: 60000 }),
+      );
+      const res = await first.browser.post(`/sales/${sale2.id}/confirm`);
+      expect(res.status).toBe(200);
+      const back = (await res.json()) as SaleResponse;
+      const backEntry = await entryOf(first.browser, back.payments[0]!.tradeIn!.stockEntryId!);
+      expect(backEntry).toMatchObject({ status: 'available', entryKm: 60000 });
+    });
+
+    it('a confirmed sale with trade-in cannot be cancelled in milestone 1 (409)', async () => {
+      const { browser, entry, buyer } = await storeWithCar();
+      const { json } = await draft(
+        browser,
+        withTradeIn(entry.id, buyer.id, { vehicle: tradeVehicle(), km: 98000 }),
+      );
+      await browser.post(`/sales/${json.id}/confirm`);
+      const res = await browser.post(`/sales/${json.id}/cancel`, { reason: 'Desistiu' });
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as ErrorBody).message).toBe(
+        'Venda com veículo na troca não pode ser cancelada por aqui; fale com o contador',
+      );
+    });
   });
 
   describe('isolation between stores', () => {

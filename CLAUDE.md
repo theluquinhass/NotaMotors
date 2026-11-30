@@ -2,7 +2,7 @@
 
 SaaS para quem vende veículos (seminovos, concessionárias 0 km e lojas de motos): estoque, vendas, métricas e NF-e nas regras da reforma tributária. Diferencial proposto: formalização guiada.
 
-Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Bloco Vendas em andamento: API de rascunho, confirmação, cancelamento e nota externa pronta; faltam troca e telas (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
+Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Bloco Vendas em andamento: API pronta (rascunho, confirmação, troca, cancelamento, nota externa); faltam as telas (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
 
 ## Comandos
 
