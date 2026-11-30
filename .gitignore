@@ -10,3 +10,6 @@ coverage/
 *.pem
 .DS_Store
 *.log
+
+# Anotações locais (credenciais de teste etc.), nunca vão para o git
+*.local.md

@@ -1,5 +1,34 @@
 # Progresso
 
+## 30/11/2026 · Sessão 10 · Bloco Cadastros
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+Com isso o bloco Cadastros fica completo (empresa, pessoas e veículos).
+
+**Feito**
+
+- Tabela `vehicles` aprovada (migração `0005_vehicles`, com RLS na mesma migração): categoria (`car`, `motorcycle`), chassi obrigatório de 17 caracteres (sem I, O e Q) e único por loja, RENAVAM e placa opcionais (0 km), RENAVAM único por loja, marca, modelo, versão, anos (modelo = fabricação ou o seguinte), cor, combustível (`flex`, `gasoline`, `ethanol`, `diesel`, `electric`, `hybrid`, `other`). Sem exclusão. Status e km ficam para `stock_entries`.
+- `packages/shared`: `renavam.ts` (dígito verificador; números antigos de 9 dígitos completados com zeros), `vehicleInputSchema` (normaliza chassi, placa antiga/Mercosul e RENAVAM; anos aceitam texto ou número).
+- API: `GET /api/vehicles` (busca por marca/modelo/versão, início da placa ou do RENAVAM e qualquer parte do chassi; curingas literais; 20 por página, mais recentes primeiro), `GET /api/vehicles/:id`, `POST`, `PUT`. Chassi ou RENAVAM repetido → 409 com mensagem própria; id inválido ou de outra loja → 404. Dono e vendedor podem cadastrar.
+- `likeLiteral` movido para `apps/api/src/common/like.ts` (usado por pessoas e veículos).
+- Front: menu **Veículos**, lista com busca e paginação pela URL, formulário de novo/editar veículo; 409 aparece no campo certo (chassi ou RENAVAM).
+- Testes: 3 de RENAVAM, 6 do schema, 10 e2e (inclusive isolamento: loja B não lista, não lê e não altera veículos da loja A), bloco novo no teste modelo de RLS, 8 de tela.
+- O container do Postgres estava parado; `docker compose up -d --wait` resolve.
+
+**Decisões tomadas na sessão**
+
+- Chassi exigido com 17 caracteres; afrouxar se aparecer veículo antigo com chassi curto.
+- Combustível e categoria com lista própria; o mapeamento para os códigos da NF-e (tabela do Denatran) fica para o marco 2.
+
+**Não verificado**
+
+- Aparência das telas de veículos no navegador (só testes de tela e e2e).
+
+**Próximo passo (sessão 11)**
+
+Pela ordem do `CLAUDE.md`: teste de NF-e em homologação depende do certificado A1 (ainda sem definição), então desce na fila. Começar o bloco **Estoque**: `stock_entries`, `acquisitions` (compra com vendedor, cópia do tipo fiscal, valor e nota de entrada) e `status_events`. Mostrar o esquema antes da migração.
+
 ## 27/11/2026 · Sessão 9 · Bloco Cadastros
 
 **Horas:** ≈ 1,5 h (ajustar com o tempo real)

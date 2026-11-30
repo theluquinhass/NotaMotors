@@ -8,3 +8,5 @@ export * from './cnpj.js';
 export * from './store-fiscal.js';
 export * from './cpf.js';
 export * from './parties.js';
+export * from './renavam.js';
+export * from './vehicles.js';

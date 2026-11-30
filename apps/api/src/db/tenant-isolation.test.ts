@@ -1,12 +1,28 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Browser, fakeSignup, startApi, type TestApi } from '../../test/http.js';
+import { Browser, fakeChassis, fakeSignup, startApi, type TestApi } from '../../test/http.js';
 import { createDatabase, type Database } from './client.js';
 import { asPgError } from './errors.js';
-import { memberships, parties, storeTaxRegimes, stores, subscriptions } from './schema/index.js';
+import {
+  memberships,
+  parties,
+  storeTaxRegimes,
+  stores,
+  subscriptions,
+  vehicles,
+} from './schema/index.js';
 import { withTenant } from './tenant.js';
 
 const PG_INSUFFICIENT_PRIVILEGE = '42501';
+
+const fakeVehicle = () => ({
+  category: 'car' as const,
+  chassis: fakeChassis(),
+  brand: 'Marca fictícia',
+  model: 'Modelo fictício',
+  manufactureYear: 2020,
+  modelYear: 2020,
+});
 
 /**
  * Teste modelo de isolamento entre lojas. Todo recurso novo da loja ganha um bloco aqui
@@ -32,13 +48,14 @@ describe('tenant isolation (RLS)', () => {
     ({ storeId: storeA, userId: userA } = await signup());
     ({ storeId: storeB } = await signup());
 
-    // Um regime e uma pessoa em cada loja, gravados pelo próprio papel da API com o contexto certo.
+    // Um regime, uma pessoa e um veículo em cada loja, gravados pelo próprio papel da API com o contexto certo.
     for (const storeId of [storeA, storeB]) {
       await withTenant(app, { storeId }, async (tx) => {
         await tx
           .insert(storeTaxRegimes)
           .values({ storeId, regime: 'simples', validFrom: '2026-01-01' });
         await tx.insert(parties).values({ storeId, kind: 'person', name: 'Pessoa fictícia' });
+        await tx.insert(vehicles).values({ ...fakeVehicle(), storeId });
       });
     }
   });
@@ -65,6 +82,7 @@ describe('tenant isolation (RLS)', () => {
       expect(await tx.select().from(storeTaxRegimes)).toEqual([]);
       expect(await tx.select().from(memberships)).toEqual([]);
       expect(await tx.select().from(parties)).toEqual([]);
+      expect(await tx.select().from(vehicles)).toEqual([]);
     });
     // Fora de transação nenhuma, também nada.
     expect(await app.select().from(stores)).toEqual([]);
@@ -77,6 +95,7 @@ describe('tenant isolation (RLS)', () => {
       expect((await tx.select().from(storeTaxRegimes)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(memberships)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(parties)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(vehicles)).map((r) => r.storeId)).toEqual([storeA]);
     });
   });
 
@@ -135,6 +154,25 @@ describe('tenant isolation (RLS)', () => {
       error = e;
     }
     expect(asPgError(error).code).toBe(PG_INSUFFICIENT_PRIVILEGE);
+  });
+
+  it('store A cannot insert or update vehicles of store B', async () => {
+    let error: unknown;
+    try {
+      await asA((tx) => tx.insert(vehicles).values({ ...fakeVehicle(), storeId: storeB }));
+    } catch (e) {
+      error = e;
+    }
+    expect(asPgError(error).code).toBe(PG_INSUFFICIENT_PRIVILEGE);
+
+    await asA(async (tx) => {
+      const updated = await tx
+        .update(vehicles)
+        .set({ model: 'Invadido' })
+        .where(eq(vehicles.storeId, storeB))
+        .returning();
+      expect(updated).toEqual([]);
+    });
   });
 
   it('store A cannot add itself to store B', async () => {

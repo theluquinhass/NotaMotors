@@ -88,3 +88,20 @@ export async function signedUpOwner(baseUrl: string) {
   const { storeId, userId } = (await res.json()) as { storeId: string; userId: string };
   return { browser, storeId, userId };
 }
+
+/** Chassi aleatório (fictício): 17 caracteres sem I, O e Q. */
+export function fakeChassis(): string {
+  const chars = 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789';
+  let chassis = '';
+  for (let i = 0; i < 17; i++) chassis += chars[Math.floor(Math.random() * chars.length)];
+  return chassis;
+}
+
+/** RENAVAM válido e aleatório (fictício). */
+export async function fakeRenavam(): Promise<string> {
+  const { renavamCheckDigit } = await import('@notamotors/shared');
+  let base = '';
+  for (let i = 0; i < 10; i++) base += Math.floor(Math.random() * 10);
+  if (/^0+$/.test(base)) base = '0000000001';
+  return base + renavamCheckDigit(base);
+}

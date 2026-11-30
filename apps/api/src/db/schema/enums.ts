@@ -15,3 +15,17 @@ export const taxRegime = pgEnum('tax_regime', ['simples', 'regular']);
 
 /** PF (pessoa física, CPF) ou PJ (pessoa jurídica, CNPJ). */
 export const partyKind = pgEnum('party_kind', ['person', 'company']);
+
+/** Carro ou moto (motos entram de fato na etapa 2). */
+export const vehicleCategory = pgEnum('vehicle_category', ['car', 'motorcycle']);
+
+/** Lista própria; o código de combustível da NF-e (tabela do Denatran) fica para o marco 2. */
+export const vehicleFuel = pgEnum('vehicle_fuel', [
+  'flex',
+  'gasoline',
+  'ethanol',
+  'diesel',
+  'electric',
+  'hybrid',
+  'other',
+]);

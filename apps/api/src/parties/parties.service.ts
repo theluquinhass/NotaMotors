@@ -8,6 +8,7 @@ import {
 } from '@notamotors/shared';
 import { and, asc, eq, ilike, or, sql } from 'drizzle-orm';
 import type { AuthContext } from '../auth/auth-context.js';
+import { likeLiteral } from '../common/like.js';
 import { isUuid } from '../common/uuid.js';
 import type { Database } from '../db/client.js';
 import { DATABASE } from '../db/database.module.js';
@@ -46,9 +47,6 @@ function toResponse(row: PartyRow): PartyResponse {
     updatedAt: row.updatedAt.toISOString(),
   };
 }
-
-/** Escapa curingas do LIKE para a busca do usuário ser literal. */
-const likeLiteral = (q: string) => q.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 @Injectable()
 export class PartiesService {

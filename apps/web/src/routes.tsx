@@ -8,6 +8,8 @@ import { NotFoundPage } from './pages/not-found-page';
 import { PartiesListPage } from './pages/parties/parties-list-page';
 import { PartyFormPage } from './pages/parties/party-form-page';
 import { SignupPage } from './pages/signup-page';
+import { VehicleFormPage } from './pages/vehicles/vehicle-form-page';
+import { VehiclesListPage } from './pages/vehicles/vehicles-list-page';
 
 export const routes: RouteObject[] = [
   // Até existir a landing page (marco 2), a raiz leva ao login.
@@ -44,6 +46,18 @@ export const routes: RouteObject[] = [
   {
     path: '/app/pessoas/:id',
     element: <RequireAccess>{(me) => <PartyFormPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/veiculos',
+    element: <RequireAccess>{(me) => <VehiclesListPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/veiculos/novo',
+    element: <RequireAccess>{(me) => <VehicleFormPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/veiculos/:id',
+    element: <RequireAccess>{(me) => <VehicleFormPage me={me} />}</RequireAccess>,
   },
   {
     path: '/checkout',
