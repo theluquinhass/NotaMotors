@@ -56,3 +56,14 @@ export const preparationCostCategory = pgEnum('preparation_cost_category', [
   'documentation',
   'other',
 ]);
+
+export const saleStatus = pgEnum('sale_status', ['draft', 'confirmed', 'cancelled']);
+
+export const paymentMethod = pgEnum('payment_method', [
+  'pix',
+  'cash',
+  'financing',
+  'card',
+  'transfer',
+  'trade_in',
+]);

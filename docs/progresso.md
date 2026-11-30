@@ -1,5 +1,31 @@
 # Progresso
 
+## 30/11/2026 · Sessão 14 · Bloco Vendas
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Feito**
+
+- Esquema aprovado (migração `0008_sales`, RLS nas duas tabelas):
+  - `sales`: entrada de estoque, comprador, quem vendeu (`salesperson_user_id`, FK composta para `memberships`: o banco garante que é da loja), status (`draft`, `confirmed`, `cancelled`), data, preço, `external_invoice_key`, datas de confirmação/cancelamento e motivo. Uma venda em aberto (rascunho ou confirmada) por entrada (índice único parcial).
+  - `sale_payments`: forma (`pix`, `cash`, `financing`, `card`, `transfer`, `trade_in`), valor, observação; colunas da troca (veículo, km, compra criada) com check, ainda sem uso na API.
+- `packages/shared`: `sales.ts` (schemas de rascunho, edição, cancelamento e nota externa; troca ainda não aceita no rascunho).
+- API:
+  - `POST /api/sales` (rascunho; não muda o estoque), `PUT /api/sales/:id` (só rascunho; pagamentos substituídos), `GET /api/sales` (padrão: em aberto; filtros e busca por veículo ou comprador), `GET /api/sales/:id`.
+  - `POST /api/sales/:id/confirm`: venda e entrada travadas (`FOR UPDATE`); comprador com CPF/CNPJ; soma dos pagamentos = preço (mensagem com os dois valores); entrada → `sold`, reserva limpa, evento "Venda confirmada".
+  - `POST /api/sales/:id/cancel` (motivo obrigatório): rascunho, qualquer um; confirmada, só o dono (403 para vendedor), veículo volta a `available` com evento; com troca, 409 (decidido para o marco 1).
+  - `PUT /api/sales/:id/invoice`: chave da nota externa, só em venda confirmada.
+- Testes: 4 de schema, 15 e2e (rascunho, uma venda em aberto, edição, confirmação com reserva, soma e documento, confirmação simultânea, descarte, cancelamento só do dono, vendedor registrado, vendedor de fora, nota externa, validação, lista, isolamento), bloco no teste de RLS (inclui FK de quem vendeu).
+
+**Decisões tomadas na sessão**
+
+- Só o dono cancela venda confirmada; venda confirmada com troca não é cancelada no marco 1 (pendência para o contador: nota de devolução).
+- Venda abaixo do custo e de veículo reservado para outra pessoa: permitidas, com aviso na tela.
+
+**Próximo passo (sessão 15)**
+
+Troca na venda: pagamento `trade_in` no rascunho com veículo (novo ou cadastrado) e km; na confirmação, cria entrada de estoque + `acquisition` (`trade_in`, comprador como vendedor, cópia do tipo fiscal) e evento. Depois, telas de vendas (sessão 16).
+
 ## 30/11/2026 · Sessão 13 · Bloco Estoque
 
 **Horas:** ≈ 1,5 h (ajustar com o tempo real)

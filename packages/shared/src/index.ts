@@ -13,3 +13,4 @@ export * from './vehicles.js';
 export * from './money.js';
 export * from './nfe-key.js';
 export * from './stock.js';
+export * from './sales.js';

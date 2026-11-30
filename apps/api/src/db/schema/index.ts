@@ -8,3 +8,4 @@ export * from './sessions.js';
 export * from './parties.js';
 export * from './vehicles.js';
 export * from './stock.js';
+export * from './sales.js';

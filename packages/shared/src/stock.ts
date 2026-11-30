@@ -321,3 +321,6 @@ export const STOCK_FILTERS = ['open', 'available', 'reserved', 'sold', 'all'] as
 export type StockFilter = (typeof STOCK_FILTERS)[number];
 
 export const STOCK_PAGE_SIZE = 20;
+
+// Reaproveitados pelos schemas de venda.
+export { optionalText as optionalTextSchema, positiveMoney as positiveMoneySchema, uuidSchema };

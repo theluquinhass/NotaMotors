@@ -8,6 +8,8 @@ import {
   memberships,
   parties,
   preparationCosts,
+  salePayments,
+  sales,
   statusEvents,
   stockEntries,
   storeTaxRegimes,
@@ -41,6 +43,7 @@ describe('tenant isolation (RLS)', () => {
   let storeA: string;
   let storeB: string;
   let userA: string;
+  let userB: string;
   let vehicleB: string;
 
   beforeAll(async () => {
@@ -52,7 +55,7 @@ describe('tenant isolation (RLS)', () => {
       return (await res.json()) as { storeId: string; userId: string };
     };
     ({ storeId: storeA, userId: userA } = await signup());
-    ({ storeId: storeB } = await signup());
+    ({ storeId: storeB, userId: userB } = await signup());
 
     // Um regime, uma pessoa e um veículo em cada loja, gravados pelo próprio papel da API com o contexto certo.
     for (const storeId of [storeA, storeB]) {
@@ -92,6 +95,20 @@ describe('tenant isolation (RLS)', () => {
           amount: '100.00',
           incurredOn: '2026-11-01',
         });
+        const [sale] = await tx
+          .insert(sales)
+          .values({
+            storeId,
+            stockEntryId: entry!.id,
+            buyerPartyId: party!.id,
+            salespersonUserId: storeId === storeA ? userA : userB,
+            soldOn: '2026-11-02',
+            price: '2000.00',
+          })
+          .returning();
+        await tx
+          .insert(salePayments)
+          .values({ storeId, saleId: sale!.id, method: 'pix', amount: '2000.00' });
         if (storeId === storeB) vehicleB = vehicle!.id;
       });
     }
@@ -124,6 +141,8 @@ describe('tenant isolation (RLS)', () => {
       expect(await tx.select().from(acquisitions)).toEqual([]);
       expect(await tx.select().from(statusEvents)).toEqual([]);
       expect(await tx.select().from(preparationCosts)).toEqual([]);
+      expect(await tx.select().from(sales)).toEqual([]);
+      expect(await tx.select().from(salePayments)).toEqual([]);
     });
     // Fora de transação nenhuma, também nada.
     expect(await app.select().from(stores)).toEqual([]);
@@ -141,6 +160,8 @@ describe('tenant isolation (RLS)', () => {
       expect((await tx.select().from(acquisitions)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(statusEvents)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(preparationCosts)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(sales)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(salePayments)).map((r) => r.storeId)).toEqual([storeA]);
     });
   });
 
@@ -229,6 +250,30 @@ describe('tenant isolation (RLS)', () => {
           .insert(stockEntries)
           .values({ storeId: storeA, vehicleId: vehicleB, entryDate: '2026-11-01', entryKm: 0 }),
       );
+    } catch (e) {
+      error = e;
+    }
+    expect(asPgError(error).code).toBe(PG_FOREIGN_KEY_VIOLATION);
+  });
+
+  it('a sale cannot name a salesperson who is not a member of the store', async () => {
+    let error: unknown;
+    try {
+      // A FK composta (store_id, salesperson_user_id) → memberships recusa o usuário da loja B.
+      await asA(async (tx) => {
+        const [entry] = await tx.select().from(stockEntries).limit(1);
+        const [party] = await tx.select().from(parties).limit(1);
+        await tx.insert(sales).values({
+          storeId: storeA,
+          stockEntryId: entry!.id,
+          buyerPartyId: party!.id,
+          salespersonUserId: userB,
+          soldOn: '2026-11-02',
+          price: '1.00',
+          status: 'cancelled',
+          cancelledAt: new Date(),
+        });
+      });
     } catch (e) {
       error = e;
     }

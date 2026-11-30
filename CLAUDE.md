@@ -2,7 +2,7 @@
 
 SaaS para quem vende veículos (seminovos, concessionárias 0 km e lojas de motos): estoque, vendas, métricas e NF-e nas regras da reforma tributária. Diferencial proposto: formalização guiada.
 
-Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Próximo: Vendas (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
+Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Bloco Vendas em andamento: API de rascunho, confirmação, cancelamento e nota externa pronta; faltam troca e telas (teste de NF-e aguarda certificado A1). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
 
 ## Comandos
 
@@ -91,8 +91,8 @@ Loja sem cadastro fiscal completo usa estoque e vendas, mas não emite nota.
 - `acquisitions` (pronta, `0006`): compra ou troca, uma por entrada; vendedor + cópia do tipo fiscal do vendedor na data (PF, MEI, PJ Simples, PJ regular); valor; nota de entrada (chave, número, série, emitente; arquivo quando houver S3). Vendedor sem CPF/CNPJ ou PJ sem regime → 422. `presumed_credit_amount` nulo e `presumed_credit_validated` falso.
 - `preparation_costs` (pronta, migração `0007`): custos da entrada de estoque (categoria, descrição, valor, data, fornecedor opcional). Custo total calculado na leitura, nunca gravado. Editar/excluir só enquanto a entrada não foi vendida (409 depois).
 - `status_events` (pronta, `0006`): histórico de status da entrada de estoque. Só cresce: a API não tem `UPDATE`/`DELETE`.
-- `sales`: entrada de estoque, comprador, vendedor, data, preço, status (`draft` | `confirmed` | `cancelled`), `external_invoice_key` (nota emitida fora até o marco 2). No máximo uma venda confirmada por entrada de estoque.
-- `sale_payments`: forma (pix, dinheiro, financiamento, cartão, transferência, `trade_in`) e valor; `trade_in` aponta para uma nova `acquisition`.
+- `sales` (pronta, migração `0008`): entrada de estoque, comprador, quem vendeu (`salesperson_user_id`, FK composta para `memberships`), data, preço, status (`draft` | `confirmed` | `cancelled`), `external_invoice_key` (nota emitida fora até o marco 2). No máximo uma venda em aberto (rascunho ou confirmada) por entrada. Confirmar exige comprador com CPF/CNPJ e soma dos pagamentos = preço. Cancelar confirmada: só o dono; com troca, bloqueado no marco 1.
+- `sale_payments` (pronta, `0008`): forma (pix, dinheiro, financiamento, cartão, transferência, `trade_in`) e valor; `trade_in` guarda o veículo e o km no rascunho e aponta para a nova `acquisition` depois de confirmar.
 - `files`: referência a objetos no S3.
 - Todas as tabelas: `store_id`, FKs compostas `(store_id, id)`, `created_at`, `updated_at`, `created_by`.
 - CNPJ e IE sempre como texto, sem pontuação, em maiúsculas (CNPJ alfanumérico, IN RFB 2.229/2024). Dígito verificador do CNPJ em `packages/shared/src/cnpj.ts` (conferido com o exemplo oficial `12.ABC.345/01DE-35`).
