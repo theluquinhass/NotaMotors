@@ -178,7 +178,9 @@ export function StockDetailPage({ me }: { me: MeResponse }) {
                   {SELLER_FISCAL_TYPE_LABELS[e.acquisition.sellerFiscalType]}
                 </Detail>
                 <Detail label="Data da compra">{formatDate(e.acquisition.acquiredOn)}</Detail>
-                <Detail label="Valor da compra">{formatBrl(e.acquisition.amount)}</Detail>
+                {e.acquisition.amount !== null ? (
+                  <Detail label="Valor da compra">{formatBrl(e.acquisition.amount)}</Detail>
+                ) : null}
                 <Detail label="Nota de entrada">
                   {e.acquisition.invoiceKey
                     ? formatNfeKey(e.acquisition.invoiceKey)
@@ -199,7 +201,8 @@ export function StockDetailPage({ me }: { me: MeResponse }) {
             </section>
           ) : null}
 
-          <CostsSection entry={e} onSaved={saved} />
+          {/* Custos, custo total e margem: só o dono vê (o servidor nem envia ao vendedor). */}
+          {me.role === 'owner' ? <CostsSection entry={e} onSaved={saved} /> : null}
 
           <section className="card" aria-labelledby="history-title">
             <h2 id="history-title">Histórico</h2>

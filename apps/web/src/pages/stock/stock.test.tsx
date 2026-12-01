@@ -494,3 +494,41 @@ describe('preparation costs', () => {
     expect(screen.queryByRole('button', { name: /Editar|Excluir/ })).toBeNull();
   });
 });
+
+describe('what a seller sees in the stock', () => {
+  const SELLER_ME = { 'GET /auth/me': { status: 200, body: { ...fakeMe(), role: 'seller' } } };
+
+  it('no purchase entry button, no purchase amount and no costs section', async () => {
+    // O servidor já manda os custos vazios para o vendedor.
+    const forSeller = entry({
+      acquisition: { ...entry().acquisition!, amount: null },
+      preparationTotal: null,
+      totalCost: null,
+      costs: [],
+    });
+    mockApi({
+      ...SELLER_ME,
+      'GET /stock?status=open&q=&page=1': { status: 200, body: list([forSeller]) },
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: forSeller },
+    });
+    renderApp('/app/estoque');
+    expect(await screen.findByText('Volkswagen Gol 1.0 MPI')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Entrada por compra' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('link', { name: /Volkswagen Gol/ }));
+    expect(await screen.findByRole('heading', { name: 'Volkswagen Gol 1.0 MPI' })).toBeTruthy();
+    expect(screen.getByText('R$ 52.900,00')).toBeTruthy(); // preço anunciado
+    expect(screen.queryByText('Valor da compra')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Custos de preparação' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Vender' })).toBeTruthy();
+  });
+
+  it('the purchase entry page explains it is for the owner', async () => {
+    mockApi(SELLER_ME);
+    renderApp('/app/estoque/entrada');
+    expect(
+      await screen.findByText('Só o dono da loja dá entrada de veículos por compra.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dar entrada' })).toBeNull();
+  });
+});

@@ -177,7 +177,8 @@ export class SalesService {
         stockEntry: {
           id: entry.id,
           status: entry.status,
-          totalCost: moneyFromDecimal(totalCost),
+          // O vendedor vê só o valor do veículo: custo total fica com o dono.
+          totalCost: auth.role === 'owner' ? moneyFromDecimal(totalCost) : null,
           reservedParty,
         },
         vehicle,

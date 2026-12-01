@@ -24,6 +24,7 @@ import {
 import { and, asc, desc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { AuthContext } from '../auth/auth-context.js';
+import { requireOwner } from '../auth/require-owner.js';
 import { isUuid } from '../common/uuid.js';
 import type { Database } from '../db/client.js';
 import { DATABASE } from '../db/database.module.js';
@@ -65,6 +66,20 @@ async function todayInBrazil(tx: Tx): Promise<string> {
 }
 
 const nullableMoney = (v: string | null) => (v === null ? null : moneyFromDecimal(v));
+
+/** O vendedor vê só o valor do veículo: compra, custos e custo total ficam com o dono. */
+function forViewer<T extends StockEntryResponse>(auth: AuthContext, entry: T): T {
+  if (auth.role === 'owner') return entry;
+  return {
+    ...entry,
+    acquisition: entry.acquisition
+      ? { ...entry.acquisition, amount: null, presumedCreditAmount: null }
+      : null,
+    preparationTotal: null,
+    totalCost: null,
+    ...('costs' in entry ? { costs: [] } : {}),
+  };
+}
 
 @Injectable()
 export class StockService {
@@ -191,7 +206,7 @@ export class StockService {
       ]);
 
       return {
-        items: rows.map((r) => this.toResponse(r)),
+        items: rows.map((r) => forViewer(auth, this.toResponse(r))),
         total: count!.n,
         page,
         pageSize: STOCK_PAGE_SIZE,
@@ -231,7 +246,7 @@ export class StockService {
       )
       .where(and(eq(preparationCosts.storeId, auth.storeId), eq(preparationCosts.stockEntryId, id)))
       .orderBy(asc(preparationCosts.incurredOn), asc(preparationCosts.id));
-    return {
+    return forViewer(auth, {
       ...this.toResponse(row),
       costs: costs.map(({ cost: c, supplier }) => ({
         id: c.id,
@@ -251,7 +266,7 @@ export class StockService {
         occurredAt: e.occurredAt.toISOString(),
         note: e.note,
       })),
-    };
+    });
   }
 
   /**
@@ -259,6 +274,7 @@ export class StockService {
    * compra com a cópia do tipo fiscal do vendedor e o primeiro evento do histórico.
    */
   async purchase(auth: AuthContext, input: StockPurchaseInput): Promise<StockEntryDetailResponse> {
+    requireOwner(auth, 'dar entrada por compra');
     try {
       return await withTenant(this.db, auth, async (tx) => {
         // Datas comparadas com o dia de hoje no Brasil, pelo relógio do banco.
@@ -483,6 +499,7 @@ export class StockService {
     entryId: string,
     input: PreparationCostInput,
   ): Promise<StockEntryDetailResponse> {
+    requireOwner(auth, 'lançar custos de preparação');
     if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
     return withTenant(this.db, auth, async (tx) => {
       await this.lockEntryForCosts(tx, auth, entryId);
@@ -503,6 +520,7 @@ export class StockService {
     costId: string,
     input: PreparationCostInput,
   ): Promise<StockEntryDetailResponse> {
+    requireOwner(auth, 'lançar custos de preparação');
     if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
     if (!isUuid(costId)) throw new NotFoundException(COST_NOT_FOUND);
     return withTenant(this.db, auth, async (tx) => {
@@ -523,6 +541,7 @@ export class StockService {
     entryId: string,
     costId: string,
   ): Promise<StockEntryDetailResponse> {
+    requireOwner(auth, 'lançar custos de preparação');
     if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
     if (!isUuid(costId)) throw new NotFoundException(COST_NOT_FOUND);
     return withTenant(this.db, auth, async (tx) => {

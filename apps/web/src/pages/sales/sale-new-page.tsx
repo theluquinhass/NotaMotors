@@ -86,6 +86,7 @@ export function SaleNewPage({ me }: { me: MeResponse }) {
             }}
             buyer={null}
             entry={e}
+            currentUser={me.user}
             submitLabel="Salvar rascunho"
             onSubmit={create}
           />

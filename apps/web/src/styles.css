@@ -759,3 +759,16 @@ fieldset {
 .costs > li:last-child {
   border-bottom: 0;
 }
+
+/* Equipe */
+.invite-link {
+  margin-top: 1rem;
+}
+
+.invite-link p {
+  margin: 0;
+}
+
+.invite-link .search {
+  margin-bottom: 0;
+}

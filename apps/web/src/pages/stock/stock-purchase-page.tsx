@@ -122,160 +122,167 @@ export function StockPurchasePage({ me }: { me: MeResponse }) {
       </p>
       <h1>Entrada por compra</h1>
 
-      <form className="card form-wide" onSubmit={onSubmit} noValidate>
-        <fieldset disabled={isSubmitting}>
-          <h2>Vendedor</h2>
-          <SearchPicker
-            label="Quem vendeu"
-            placeholder="Buscar por nome ou CPF/CNPJ"
-            queryKey="parties"
-            search={searchParties}
-            value={seller}
-            onChange={pickSeller}
-            error={errors.sellerPartyId?.message}
-            notFound={<Link to="/app/pessoas/nova">Cadastrar pessoa</Link>}
-          />
-
-          <h2>Veículo</h2>
-          <div className="field">
-            <span className="field-label" id="vehicle-mode-label">
-              O veículo já está cadastrado?
-            </span>
-            <div className="radio-group" role="radiogroup" aria-labelledby="vehicle-mode-label">
-              <label>
-                <input
-                  type="radio"
-                  name="vehicle-mode"
-                  checked={mode === 'new'}
-                  onChange={() => setMode('new')}
-                />{' '}
-                Cadastrar agora
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="vehicle-mode"
-                  checked={mode === 'existing'}
-                  onChange={() => setMode('existing')}
-                />{' '}
-                Já cadastrado
-              </label>
-            </div>
-          </div>
-
-          {mode === 'new' ? (
-            <VehicleFields
-              register={(name) => register(`vehicle.${name}`)}
-              errors={errors.vehicle}
-            />
-          ) : (
+      {me.role !== 'owner' ? (
+        <p className="notice">Só o dono da loja dá entrada de veículos por compra.</p>
+      ) : (
+        <form className="card form-wide" onSubmit={onSubmit} noValidate>
+          <fieldset disabled={isSubmitting}>
+            <h2>Vendedor</h2>
             <SearchPicker
-              label="Veículo"
-              placeholder="Buscar por placa, chassi, marca ou modelo"
-              queryKey="vehicles"
-              search={searchVehicles}
-              value={vehicle}
-              onChange={pickVehicle}
-              error={errors.vehicleId?.message}
+              label="Quem vendeu"
+              placeholder="Buscar por nome ou CPF/CNPJ"
+              queryKey="parties"
+              search={searchParties}
+              value={seller}
+              onChange={pickSeller}
+              error={errors.sellerPartyId?.message}
+              notFound={<Link to="/app/pessoas/nova">Cadastrar pessoa</Link>}
             />
-          )}
-          {mode === 'new' && errors.vehicleId ? (
-            <p className="form-error" role="alert">
-              {errors.vehicleId.message}
+
+            <h2>Veículo</h2>
+            <div className="field">
+              <span className="field-label" id="vehicle-mode-label">
+                O veículo já está cadastrado?
+              </span>
+              <div className="radio-group" role="radiogroup" aria-labelledby="vehicle-mode-label">
+                <label>
+                  <input
+                    type="radio"
+                    name="vehicle-mode"
+                    checked={mode === 'new'}
+                    onChange={() => setMode('new')}
+                  />{' '}
+                  Cadastrar agora
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="vehicle-mode"
+                    checked={mode === 'existing'}
+                    onChange={() => setMode('existing')}
+                  />{' '}
+                  Já cadastrado
+                </label>
+              </div>
+            </div>
+
+            {mode === 'new' ? (
+              <VehicleFields
+                register={(name) => register(`vehicle.${name}`)}
+                errors={errors.vehicle}
+              />
+            ) : (
+              <SearchPicker
+                label="Veículo"
+                placeholder="Buscar por placa, chassi, marca ou modelo"
+                queryKey="vehicles"
+                search={searchVehicles}
+                value={vehicle}
+                onChange={pickVehicle}
+                error={errors.vehicleId?.message}
+              />
+            )}
+            {mode === 'new' && errors.vehicleId ? (
+              <p className="form-error" role="alert">
+                {errors.vehicleId.message}
+              </p>
+            ) : null}
+
+            <h2>Compra</h2>
+            <div className="grid-3">
+              <Field
+                label="Data da compra"
+                type="date"
+                registration={register('acquiredOn')}
+                error={errors.acquiredOn}
+              />
+              <Field
+                label="Valor da compra (R$)"
+                inputMode="decimal"
+                placeholder="0,00"
+                registration={register('amount')}
+                error={errors.amount}
+              />
+              <Field
+                label="Preço anunciado (R$)"
+                inputMode="decimal"
+                placeholder="0,00"
+                hint="Opcional"
+                registration={register('askingPrice')}
+                error={errors.askingPrice}
+              />
+              <Field
+                label="Data de entrada no estoque"
+                type="date"
+                registration={register('entryDate')}
+                error={errors.entryDate}
+              />
+              <Field
+                label="Quilometragem na entrada"
+                inputMode="numeric"
+                hint="0 para veículo 0 km"
+                registration={register('entryKm')}
+                error={errors.entryKm}
+              />
+            </div>
+
+            <h2>Nota de entrada</h2>
+            <p className="field-hint section-hint">
+              Opcional agora; pode ser preenchida depois de emitida.
             </p>
-          ) : null}
+            <div className="grid-3">
+              <Field
+                label="Chave de acesso"
+                inputMode="numeric"
+                hint="44 números"
+                registration={register('invoiceKey')}
+                error={errors.invoiceKey}
+              />
+              <Field
+                label="Número"
+                inputMode="numeric"
+                registration={register('invoiceNumber')}
+                error={errors.invoiceNumber}
+              />
+              <Field
+                label="Série"
+                inputMode="numeric"
+                registration={register('invoiceSeries')}
+                error={errors.invoiceSeries}
+              />
+              <SelectField
+                label="Quem emitiu"
+                placeholder="Não informado"
+                options={INVOICE_ISSUERS.map((i) => ({
+                  value: i,
+                  label: INVOICE_ISSUER_LABELS[i],
+                }))}
+                registration={register('invoiceIssuer')}
+                error={errors.invoiceIssuer}
+              />
+            </div>
 
-          <h2>Compra</h2>
-          <div className="grid-3">
-            <Field
-              label="Data da compra"
-              type="date"
-              registration={register('acquiredOn')}
-              error={errors.acquiredOn}
-            />
-            <Field
-              label="Valor da compra (R$)"
-              inputMode="decimal"
-              placeholder="0,00"
-              registration={register('amount')}
-              error={errors.amount}
-            />
-            <Field
-              label="Preço anunciado (R$)"
-              inputMode="decimal"
-              placeholder="0,00"
-              hint="Opcional"
-              registration={register('askingPrice')}
-              error={errors.askingPrice}
-            />
-            <Field
-              label="Data de entrada no estoque"
-              type="date"
-              registration={register('entryDate')}
-              error={errors.entryDate}
-            />
-            <Field
-              label="Quilometragem na entrada"
-              inputMode="numeric"
-              hint="0 para veículo 0 km"
-              registration={register('entryKm')}
-              error={errors.entryKm}
-            />
-          </div>
+            <div className="field">
+              <label htmlFor="purchase-notes">Observações</label>
+              <textarea id="purchase-notes" rows={3} {...register('notes')} />
+            </div>
 
-          <h2>Nota de entrada</h2>
-          <p className="field-hint section-hint">
-            Opcional agora; pode ser preenchida depois de emitida.
-          </p>
-          <div className="grid-3">
-            <Field
-              label="Chave de acesso"
-              inputMode="numeric"
-              hint="44 números"
-              registration={register('invoiceKey')}
-              error={errors.invoiceKey}
-            />
-            <Field
-              label="Número"
-              inputMode="numeric"
-              registration={register('invoiceNumber')}
-              error={errors.invoiceNumber}
-            />
-            <Field
-              label="Série"
-              inputMode="numeric"
-              registration={register('invoiceSeries')}
-              error={errors.invoiceSeries}
-            />
-            <SelectField
-              label="Quem emitiu"
-              placeholder="Não informado"
-              options={INVOICE_ISSUERS.map((i) => ({ value: i, label: INVOICE_ISSUER_LABELS[i] }))}
-              registration={register('invoiceIssuer')}
-              error={errors.invoiceIssuer}
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="purchase-notes">Observações</label>
-            <textarea id="purchase-notes" rows={3} {...register('notes')} />
-          </div>
-
-          {errors.root ? (
-            <p className="form-error" role="alert">
-              {errors.root.message}
-            </p>
-          ) : null}
-          <div className="form-actions">
-            <Link className="button" to="/app/estoque">
-              Cancelar
-            </Link>
-            <button type="submit" className="button primary inline">
-              {isSubmitting ? 'Salvando…' : 'Dar entrada'}
-            </button>
-          </div>
-        </fieldset>
-      </form>
+            {errors.root ? (
+              <p className="form-error" role="alert">
+                {errors.root.message}
+              </p>
+            ) : null}
+            <div className="form-actions">
+              <Link className="button" to="/app/estoque">
+                Cancelar
+              </Link>
+              <button type="submit" className="button primary inline">
+                {isSubmitting ? 'Salvando…' : 'Dar entrada'}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      )}
     </AppLayout>
   );
 }

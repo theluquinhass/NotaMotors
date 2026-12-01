@@ -3,7 +3,11 @@ import {
   parseBrl,
   type SaleCreateInput,
   type StockEntryResponse,
+  type TeamResponse,
 } from '@notamotors/shared';
+import { api } from '../../api/client';
+import { SelectField } from '../../components/select-field';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { Link } from 'react-router';
@@ -22,6 +26,8 @@ interface SaleFormProps {
   /** Comprador já escolhido (edição do rascunho). */
   buyer: PickerOption | null;
   entry: SaleEntryInfo | null;
+  /** Quem está logado: é o vendedor quando ninguém é escolhido. */
+  currentUser: { id: string; name: string };
   submitLabel: string;
   onSubmit: (input: SaleCreateInput) => Promise<unknown>;
   onCancel?: () => void;
@@ -33,6 +39,7 @@ export function SaleForm({
   defaultValues,
   buyer: initialBuyer,
   entry,
+  currentUser,
   submitLabel,
   onSubmit,
   onCancel,
@@ -51,6 +58,8 @@ export function SaleForm({
   });
   const { fields, append, remove } = useFieldArray({ control, name: 'payments' });
   const [buyer, setBuyer] = useState<PickerOption | null>(initialBuyer);
+  const team = useQuery({ queryKey: ['team'], queryFn: () => api<TeamResponse>('/team') });
+  const others = (team.data?.members ?? []).filter((m) => m.active && m.userId !== currentUser.id);
 
   const buyerId = useWatch({ control, name: 'buyerPartyId' });
   const price = toCents(useWatch({ control, name: 'price' }));
@@ -65,7 +74,9 @@ export function SaleForm({
     }
   });
 
-  const belowCost = entry && price > 0 && price < entry.totalCost;
+  // Aviso de custo só para o dono (o vendedor não recebe o custo).
+  const totalCost = entry?.totalCost ?? null;
+  const belowCost = totalCost !== null && price > 0 && price < totalCost;
   const reservedForOther =
     entry?.reservedParty && buyerId && entry.reservedParty.id !== buyerId
       ? entry.reservedParty
@@ -99,6 +110,13 @@ export function SaleForm({
 
         <h2>Venda</h2>
         <div className="grid-3">
+          <SelectField
+            label="Vendido por"
+            placeholder={`${currentUser.name} (você)`}
+            options={others.map((m) => ({ value: m.userId, label: m.name }))}
+            registration={register('salespersonUserId')}
+            error={errors.salespersonUserId}
+          />
           <Field
             label="Data da venda"
             type="date"
@@ -115,7 +133,7 @@ export function SaleForm({
         </div>
         {belowCost ? (
           <p className="notice" role="status">
-            Preço abaixo do custo total do veículo ({formatBrl(entry.totalCost)}).
+            Preço abaixo do custo total do veículo ({formatBrl(totalCost)}).
           </p>
         ) : null}
 

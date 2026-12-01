@@ -68,9 +68,11 @@ export function StockListPage({ me }: { me: MeResponse }) {
     <AppLayout me={me}>
       <div className="page-title">
         <h1>Estoque</h1>
-        <Link className="button primary inline" to="/app/estoque/entrada">
-          Entrada por compra
-        </Link>
+        {me.role === 'owner' ? (
+          <Link className="button primary inline" to="/app/estoque/entrada">
+            Entrada por compra
+          </Link>
+        ) : null}
       </div>
 
       <nav className="filters" aria-label="Situação">

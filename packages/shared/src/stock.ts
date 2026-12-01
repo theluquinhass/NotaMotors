@@ -216,7 +216,8 @@ export interface AcquisitionResponse {
   seller: { id: string; name: string };
   sellerFiscalType: SellerFiscalType;
   acquiredOn: string;
-  amount: Money;
+  /** Valor da compra; null para o vendedor (só o dono vê custos). */
+  amount: Money | null;
   invoiceKey: string | null;
   invoiceNumber: string | null;
   invoiceSeries: string | null;
@@ -296,16 +297,17 @@ export interface StockEntryResponse {
   reservedUntil: string | null;
   vehicle: VehicleResponse;
   acquisition: AcquisitionResponse | null;
-  /** Soma dos custos de preparação (calculada na leitura, nunca gravada). */
-  preparationTotal: Money;
-  /** Valor da compra + custos de preparação. */
-  totalCost: Money;
+  /** Soma dos custos de preparação (calculada na leitura, nunca gravada). null para o vendedor. */
+  preparationTotal: Money | null;
+  /** Valor da compra + custos de preparação. null para o vendedor. */
+  totalCost: Money | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface StockEntryDetailResponse extends StockEntryResponse {
   events: StatusEventResponse[];
+  /** Vazio para o vendedor (só o dono vê custos). */
   costs: PreparationCostResponse[];
 }
 

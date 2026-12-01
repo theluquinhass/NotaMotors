@@ -1,5 +1,29 @@
 # Progresso
 
+## 30/11/2026 · Sessão 18 · Equipe (telas) e visão do vendedor
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Decisão tomada na sessão**
+
+- Vendedor (papel `seller`) vê só o valor do veículo (preço anunciado e preço de venda). Valor de compra, custos de preparação, custo total e margem ficam só para o dono.
+- Consequência escolhida (fácil de inverter): entrada por compra e custos de preparação passam a ser só do dono (403 para vendedor), porque quem lança esses valores os vê.
+
+**Feito**
+
+- API: o servidor esconde do vendedor `acquisition.amount`, `presumedCreditAmount`, `preparationTotal`, `totalCost` e a lista de custos (estoque e venda); `requireOwner` em entrada por compra e custos. Reservar e vender continuam liberados para o vendedor.
+- Front:
+  - Tela **Equipe** (menu): pessoas (dono vê e-mails), convidar por e-mail com link para copiar (aparece uma vez), cancelar convite, remover da equipe com confirmação (não remove a si mesmo). Vendedor vê só a lista.
+  - Página do link `/convite/:token`: loja, e-mail e situação; criar conta (nome e senha) e entrar; convite usado, vencido, cancelado ou inexistente explicados; quem já está logado precisa sair antes (sem sair da página).
+  - Venda: campo **Vendido por** com as pessoas ativas da equipe (vazio = quem está logado).
+  - Vendedor: sem botão de entrada por compra, sem valor da compra, sem seção de custos, sem custo e margem na venda.
+- Testes: 1 e2e da visão do vendedor no estoque (+ checagem na venda), helper `invitedSeller`, 14 de tela (equipe, convite, visão do vendedor, vendido por).
+- **Conferido no navegador** (cópia em portas 3100/5180, porque a API já aberta na 3000 estava desatualizada): dono convida → link → conta criada → vendedor no app sem custos → dono remove → vendedor cai no login com "Seu acesso a esta loja foi removido".
+
+**Próximo passo**
+
+Marco 1 completo exceto a publicação. Opções: publicação (provedor e custo), teste de NF-e (se houver certificado A1). Perto de 28/12/2026, comparar horas previstas e reais.
+
 ## 30/11/2026 · Sessão 17 · Equipe (convites)
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

@@ -13,7 +13,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const ME = { 'GET /auth/me': { status: 200, body: fakeMe() } };
+const TEAM = {
+  'GET /team': {
+    status: 200,
+    body: {
+      members: [
+        {
+          userId: 'u1',
+          name: 'Maria Teste',
+          email: 'maria@exemplo.test',
+          role: 'owner',
+          active: true,
+          joinedAt: '2026-11-20T00:00:00.000Z',
+        },
+        {
+          userId: '01a21cdf-0000-7000-8000-000000000061',
+          name: 'João Vendedor',
+          email: 'joao@exemplo.test',
+          role: 'seller',
+          active: true,
+          joinedAt: '2026-11-25T00:00:00.000Z',
+        },
+      ],
+      invites: [],
+    },
+  },
+};
+const ME = { 'GET /auth/me': { status: 200, body: fakeMe() }, ...TEAM };
 const SALE_ID = '01a21cdf-0000-7000-8000-000000000051';
 const ENTRY_ID = '01a21cdf-0000-7000-8000-000000000021';
 const BUYER_ID = '01a21cdf-0000-7000-8000-000000000002';
@@ -489,5 +515,46 @@ describe('sale page', () => {
     });
     renderApp('/app/vendas/outro-id');
     expect(await screen.findByRole('heading', { name: 'Venda não encontrada' })).toBeTruthy();
+  });
+});
+
+describe('salesperson and seller view', () => {
+  it('the sale can be registered for another person of the team', async () => {
+    const calls = mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: stockEntry() },
+      'GET /parties?q=comp&page=1': { status: 200, body: people(BUYER_ID, 'Comprador Fictício') },
+      'POST /sales': { status: 201, body: sale() },
+      [`GET /sales/${SALE_ID}`]: { status: 200, body: sale() },
+    });
+    renderApp(`/app/vendas/nova?entrada=${ENTRY_ID}`);
+    await screen.findByLabelText('Preço de venda (R$)');
+    const select = screen.getByLabelText('Vendido por') as HTMLSelectElement;
+    await waitFor(() => expect(select.options).toHaveLength(2));
+    expect(select.options[0]!.text).toBe('Maria Teste (você)');
+    fill('Vendido por', '01a21cdf-0000-7000-8000-000000000061');
+    await pickBuyer();
+    fill('Forma de pagamento 1', 'pix');
+    fill('Valor 1 (R$)', '52.900');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar rascunho' }));
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /sales')).toBe(true));
+    expect(postBody(calls, 'POST /sales').salespersonUserId).toBe(
+      '01a21cdf-0000-7000-8000-000000000061',
+    );
+  });
+
+  it('a seller sees the price but not the cost nor the margin', async () => {
+    mockApi({
+      'GET /auth/me': { status: 200, body: { ...fakeMe(), role: 'seller' } },
+      ...TEAM,
+      [`GET /sales/${SALE_ID}`]: {
+        status: 200,
+        body: sale({ stockEntry: { ...sale().stockEntry, totalCost: null } }),
+      },
+    });
+    renderApp(`/app/vendas/${SALE_ID}`);
+    expect(await screen.findByText('Preço')).toBeTruthy();
+    expect(screen.queryByText('Custo total do veículo')).toBeNull();
+    expect(screen.queryByText('Margem')).toBeNull();
   });
 });

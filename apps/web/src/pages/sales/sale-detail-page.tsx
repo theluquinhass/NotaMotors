@@ -96,7 +96,9 @@ export function SaleDetailPage({ me }: { me: MeResponse }) {
     );
   }
 
-  const margin = s.price - s.stockEntry.totalCost;
+  // Custo e margem só chegam para o dono.
+  const totalCost = s.stockEntry.totalCost;
+  const margin = totalCost !== null ? s.price - totalCost : null;
   const isOwner = me.role === 'owner';
 
   return (
@@ -112,9 +114,10 @@ export function SaleDetailPage({ me }: { me: MeResponse }) {
 
         {s.status === 'draft' && panel === 'edit' ? (
           <SaleForm
-            defaultValues={saleToForm(s)}
+            defaultValues={saleToForm(s, me.user.id)}
             buyer={{ id: s.buyer.id, title: s.buyer.name }}
             entry={s.stockEntry}
+            currentUser={me.user}
             submitLabel="Salvar rascunho"
             onSubmit={update}
             onCancel={() => setPanel('none')}
@@ -133,10 +136,16 @@ export function SaleDetailPage({ me }: { me: MeResponse }) {
                 <Detail label="Vendido por">{s.salesperson.name}</Detail>
                 <Detail label="Data">{formatDate(s.soldOn)}</Detail>
                 <Detail label="Preço">{formatBrl(s.price)}</Detail>
-                <Detail label="Custo total do veículo">{formatBrl(s.stockEntry.totalCost)}</Detail>
-                <Detail label="Margem">
-                  <span className={margin < 0 ? 'negative' : undefined}>{formatBrl(margin)}</span>
-                </Detail>
+                {totalCost !== null && margin !== null ? (
+                  <>
+                    <Detail label="Custo total do veículo">{formatBrl(totalCost)}</Detail>
+                    <Detail label="Margem">
+                      <span className={margin < 0 ? 'negative' : undefined}>
+                        {formatBrl(margin)}
+                      </span>
+                    </Detail>
+                  </>
+                ) : null}
                 {s.confirmedAt ? (
                   <Detail label="Confirmada em">{formatDateTime(s.confirmedAt)}</Detail>
                 ) : null}

@@ -11,6 +11,8 @@ import { SaleDetailPage } from './pages/sales/sale-detail-page';
 import { SaleNewPage } from './pages/sales/sale-new-page';
 import { SalesListPage } from './pages/sales/sales-list-page';
 import { SignupPage } from './pages/signup-page';
+import { AcceptInvitePage } from './pages/team/accept-invite-page';
+import { TeamPage } from './pages/team/team-page';
 import { StockDetailPage } from './pages/stock/stock-detail-page';
 import { StockListPage } from './pages/stock/stock-list-page';
 import { StockPurchasePage } from './pages/stock/stock-purchase-page';
@@ -89,6 +91,12 @@ export const routes: RouteObject[] = [
     path: '/app/veiculos/:id',
     element: <RequireAccess>{(me) => <VehicleFormPage me={me} />}</RequireAccess>,
   },
+  {
+    path: '/app/equipe',
+    element: <RequireAccess>{(me) => <TeamPage me={me} />}</RequireAccess>,
+  },
+  // Link do convite: aberto, quem recebe ainda não tem conta.
+  { path: '/convite/:token', element: <AcceptInvitePage /> },
   {
     path: '/checkout',
     element: <RequireSession>{(me) => <CheckoutPage me={me} />}</RequireSession>,

@@ -155,7 +155,8 @@ export interface SaleResponse {
   stockEntry: {
     id: string;
     status: StockStatus;
-    totalCost: Money;
+    /** null para o vendedor (só o dono vê custos e margem). */
+    totalCost: Money | null;
     reservedParty: { id: string; name: string } | null;
   };
   vehicle: {

@@ -52,6 +52,7 @@ export function AppLayout({ me, children }: { me: MeResponse; children: ReactNod
         <NavLink to="/app/veiculos">Veículos</NavLink>
         <NavLink to="/app/pessoas">Pessoas</NavLink>
         <NavLink to="/app/empresa">Empresa</NavLink>
+        <NavLink to="/app/equipe">Equipe</NavLink>
       </nav>
       <AccessBanner access={me.access} />
       <main className="app-main">{children}</main>

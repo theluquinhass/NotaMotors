@@ -269,6 +269,9 @@ describe('sales', () => {
     const { res, json } = await draft(seller.browser, draftBody(entry.id, buyer.id));
     expect(res.status).toBe(201);
     expect(json.salesperson).toEqual({ id: seller.user.id, name: 'Vendedor da Loja' });
+    // O vendedor vê o preço, mas não o custo do veículo (nem a margem).
+    expect(json.price).toBe(5_290_000);
+    expect(json.stockEntry.totalCost).toBeNull();
     expect((await seller.browser.post(`/sales/${json.id}/confirm`)).status).toBe(200);
   });
 

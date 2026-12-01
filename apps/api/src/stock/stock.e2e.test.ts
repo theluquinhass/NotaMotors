@@ -10,6 +10,7 @@ import {
   fakeChassis,
   fakeCnpj,
   fakeCpf,
+  invitedSeller,
   signedUpOwner,
   startApi,
   type TestApi,
@@ -557,6 +558,69 @@ describe('stock (purchase entry)', () => {
       expect((await browser.request('DELETE', `/stock/${other.id}/costs/${costId}`)).status).toBe(
         404,
       );
+    });
+  });
+
+  describe('what a seller sees', () => {
+    it('only the vehicle price: no purchase amount, costs, totals or margin; cannot buy or add costs', async () => {
+      const owner = await signedUpOwner(api.baseUrl);
+      const s = await seller(owner.browser);
+      const { json: entry } = await purchase(owner.browser, {
+        sellerPartyId: s.id,
+        vehicle: newVehicle(),
+        askingPrice: '52.900',
+      });
+      await owner.browser.post(`/stock/${entry.id}/costs`, {
+        category: 'cleaning',
+        description: 'Lavagem',
+        amount: '100',
+        incurredOn: '2026-11-21',
+      });
+      const { browser: sellerBrowser } = await invitedSeller(api.baseUrl, owner.browser);
+
+      const detail = (await (
+        await sellerBrowser.get(`/stock/${entry.id}`)
+      ).json()) as StockEntryDetailResponse;
+      expect(detail).toMatchObject({
+        askingPrice: 5_290_000,
+        preparationTotal: null,
+        totalCost: null,
+        costs: [],
+        acquisition: { amount: null, sellerFiscalType: 'person' },
+      });
+      const list = (await (await sellerBrowser.get('/stock')).json()) as StockListResponse;
+      expect(list.items[0]).toMatchObject({ totalCost: null, acquisition: { amount: null } });
+
+      // O dono continua vendo tudo.
+      const ownerView = (await (
+        await owner.browser.get(`/stock/${entry.id}`)
+      ).json()) as StockEntryDetailResponse;
+      expect(ownerView).toMatchObject({ preparationTotal: 10_000, totalCost: 4_510_050 });
+
+      const buy = await sellerBrowser.post('/stock/purchases', {
+        sellerPartyId: s.id,
+        vehicle: newVehicle(),
+        acquiredOn: '2026-11-20',
+        entryDate: '2026-11-20',
+        entryKm: 0,
+        amount: '1.000',
+      });
+      expect(buy.status).toBe(403);
+      expect(((await buy.json()) as ErrorBody).message).toBe(
+        'Só o dono da loja pode dar entrada por compra',
+      );
+      const cost = await sellerBrowser.post(`/stock/${entry.id}/costs`, {
+        category: 'other',
+        description: 'X',
+        amount: '1',
+        incurredOn: '2026-11-21',
+      });
+      expect(cost.status).toBe(403);
+
+      // Reservar continua liberado para o vendedor.
+      const reserve = await sellerBrowser.post(`/stock/${entry.id}/reserve`, { partyId: s.id });
+      expect(reserve.status).toBe(200);
+      expect(((await reserve.json()) as StockEntryDetailResponse).totalCost).toBeNull();
     });
   });
 

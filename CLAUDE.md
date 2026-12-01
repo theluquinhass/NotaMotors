@@ -2,7 +2,7 @@
 
 SaaS para quem vende veículos (seminovos, concessionárias 0 km e lojas de motos): estoque, vendas, métricas e NF-e nas regras da reforma tributária. Diferencial proposto: formalização guiada.
 
-Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Bloco Vendas pronto em 30/11/2026 (rascunho, confirmação, troca, cancelamento, nota externa, telas). Marco 1 pronto exceto a publicação (teste de NF-e aguarda certificado A1). Equipe (convites) em andamento: API pronta, faltam telas. Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
+Situação em 27/11/2026: bloco Base pronto, exceto a publicação (aguarda escolha de provedor e custo). Bloco Cadastros pronto em 30/11/2026 (empresa, pessoas, veículos). Bloco Estoque pronto em 30/11/2026 (entrada por compra, reserva, custos de preparação, telas). Bloco Vendas pronto em 30/11/2026 (rascunho, confirmação, troca, cancelamento, nota externa, telas). Marco 1 pronto exceto a publicação (teste de NF-e aguarda certificado A1). Equipe pronta (convite por link, remoção, vendido por). Um desenvolvedor, cerca de 2 horas por dia. Início do desenvolvimento: 30/11/2026. Responda em português do Brasil.
 
 ## Comandos
 
@@ -98,6 +98,7 @@ Loja sem cadastro fiscal completo usa estoque e vendas, mas não emite nota.
 - Todas as tabelas: `store_id`, FKs compostas `(store_id, id)`, `created_at`, `updated_at`, `created_by`.
 - CNPJ e IE sempre como texto, sem pontuação, em maiúsculas (CNPJ alfanumérico, IN RFB 2.229/2024). Dígito verificador do CNPJ em `packages/shared/src/cnpj.ts` (conferido com o exemplo oficial `12.ABC.345/01DE-35`).
 - Permissões por papel: ações só do dono usam `requireOwner(auth, '<ação>')` (403 com mensagem em português).
+- Vendedor (decidido em 30/11/2026) vê só o valor do veículo: o servidor esconde valor de compra, custos, custo total e margem; entrada por compra e custos de preparação são só do dono.
 - Marco 2: `webhook_events` (único por `(gateway, event_id)`), contador de notas por loja e período.
 
 ## Entrada, teste grátis e pagamento (definido em 26/11/2026)

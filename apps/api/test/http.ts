@@ -105,3 +105,17 @@ export async function fakeRenavam(): Promise<string> {
   if (/^0+$/.test(base)) base = '0000000001';
   return base + renavamCheckDigit(base);
 }
+
+/** Vendedor que entrou pelo convite do dono (já logado). */
+export async function invitedSeller(baseUrl: string, owner: Browser) {
+  const email = `vendedor-${crypto.randomUUID()}@exemplo.test`;
+  const { token } = (await (await owner.post('/team/invites', { email })).json()) as {
+    token: string;
+  };
+  const browser = new Browser(baseUrl);
+  await browser.post(`/invites/${token}/accept`, {
+    name: 'Vendedor Convidado',
+    password: 'senha-forte-123',
+  });
+  return { browser, email };
+}

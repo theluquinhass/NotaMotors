@@ -43,7 +43,9 @@ export function CostsSection({ entry, onSaved }: CostsSectionProps) {
     }
   };
 
-  const margin = entry.askingPrice !== null ? entry.askingPrice - entry.totalCost : null;
+  // Esta seção só aparece para o dono, que sempre recebe os valores.
+  const totalCost = entry.totalCost ?? 0;
+  const margin = entry.askingPrice !== null ? entry.askingPrice - totalCost : null;
 
   return (
     <section className="card" aria-labelledby="costs-title">
@@ -139,15 +141,15 @@ export function CostsSection({ entry, onSaved }: CostsSectionProps) {
       <dl className="totals">
         <div>
           <dt>Compra</dt>
-          <dd>{entry.acquisition ? formatBrl(entry.acquisition.amount) : '—'}</dd>
+          <dd>{entry.acquisition ? formatBrl(entry.acquisition.amount ?? 0) : '—'}</dd>
         </div>
         <div>
           <dt>Preparação</dt>
-          <dd>{formatBrl(entry.preparationTotal)}</dd>
+          <dd>{formatBrl(entry.preparationTotal ?? 0)}</dd>
         </div>
         <div className="total">
           <dt>Custo total</dt>
-          <dd>{formatBrl(entry.totalCost)}</dd>
+          <dd>{formatBrl(totalCost)}</dd>
         </div>
         {margin !== null && entry.askingPrice !== null ? (
           <div>

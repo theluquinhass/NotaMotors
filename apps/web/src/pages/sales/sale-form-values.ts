@@ -33,6 +33,8 @@ export interface PaymentFormValues {
 export interface SaleFormValues {
   stockEntryId: string;
   buyerPartyId: string;
+  /** Quem vendeu; vazio = o usuário logado. */
+  salespersonUserId: string;
   soldOn: string;
   price: string;
   payments: PaymentFormValues[];
@@ -58,6 +60,7 @@ export function emptySaleForm(stockEntryId = ''): SaleFormValues {
   return {
     stockEntryId,
     buyerPartyId: '',
+    salespersonUserId: '',
     soldOn: todayIso(),
     price: '',
     payments: [emptyPayment()],
@@ -66,10 +69,12 @@ export function emptySaleForm(stockEntryId = ''): SaleFormValues {
 }
 
 /** Rascunho salvo → formulário. A troca volta como "já cadastrado" (pelo id do veículo). */
-export function saleToForm(sale: SaleResponse): SaleFormValues {
+export function saleToForm(sale: SaleResponse, currentUserId: string): SaleFormValues {
   return {
     stockEntryId: sale.stockEntry.id,
     buyerPartyId: sale.buyer.id,
+    // O próprio usuário aparece como a opção vazia ("você").
+    salespersonUserId: sale.salesperson.id === currentUserId ? '' : sale.salesperson.id,
     soldOn: sale.soldOn,
     price: formatBrlInput(sale.price),
     notes: sale.notes ?? '',
