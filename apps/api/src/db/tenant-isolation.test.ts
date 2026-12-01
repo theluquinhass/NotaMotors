@@ -5,6 +5,7 @@ import { createDatabase, type Database } from './client.js';
 import { asPgError } from './errors.js';
 import {
   acquisitions,
+  invoiceIssuances,
   memberships,
   parties,
   preparationCosts,
@@ -110,6 +111,13 @@ describe('tenant isolation (RLS)', () => {
         await tx
           .insert(salePayments)
           .values({ storeId, saleId: sale!.id, method: 'pix', amount: '2000.00' });
+        await tx.insert(invoiceIssuances).values({
+          storeId,
+          saleId: sale!.id,
+          reference: `nm-teste-${storeId}`,
+          provider: 'fake',
+          environment: 'homologation',
+        });
         await tx.insert(storeInvites).values({
           storeId,
           email: `convite-${storeId}@exemplo.test`,
@@ -152,6 +160,7 @@ describe('tenant isolation (RLS)', () => {
       expect(await tx.select().from(sales)).toEqual([]);
       expect(await tx.select().from(salePayments)).toEqual([]);
       expect(await tx.select().from(storeInvites)).toEqual([]);
+      expect(await tx.select().from(invoiceIssuances)).toEqual([]);
     });
     // Fora de transação nenhuma, também nada.
     expect(await app.select().from(stores)).toEqual([]);
@@ -172,6 +181,7 @@ describe('tenant isolation (RLS)', () => {
       expect((await tx.select().from(sales)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(salePayments)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(storeInvites)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(invoiceIssuances)).map((r) => r.storeId)).toEqual([storeA]);
     });
   });
 
@@ -288,6 +298,18 @@ describe('tenant isolation (RLS)', () => {
       error = e;
     }
     expect(asPgError(error).code).toBe(PG_FOREIGN_KEY_VIOLATION);
+  });
+
+  it('the webhook lookup returns only the store of an exact reference', async () => {
+    const lookup = async (reference: string) =>
+      (
+        await app.execute<{ store_id: string | null }>(
+          sql`select app_issuance_store_by_reference(${reference}) as store_id`,
+        )
+      ).rows[0]?.store_id ?? null;
+    expect(await lookup(`nm-teste-${storeB}`)).toBe(storeB);
+    expect(await lookup('nm-teste-%')).toBeNull();
+    expect(await lookup('')).toBeNull();
   });
 
   it('store A cannot add itself to store B', async () => {

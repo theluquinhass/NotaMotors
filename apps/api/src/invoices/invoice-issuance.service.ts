@@ -1,0 +1,326 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { moneyFromDecimal } from '@notamotors/shared';
+import {
+  type IssuanceResult,
+  type FiscalIssuer,
+  type FiscalRules,
+  type SaleInvoiceDraft,
+} from '@notamotors/fiscal';
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { AccessService } from '../access/access.service.js';
+import type { AuthContext } from '../auth/auth-context.js';
+import { isUuid } from '../common/uuid.js';
+import type { Database } from '../db/client.js';
+import { DATABASE } from '../db/database.module.js';
+import { isUniqueViolation } from '../db/errors.js';
+import {
+  invoiceIssuances,
+  parties,
+  sales,
+  stockEntries,
+  storeTaxRegimes,
+  stores,
+  vehicles,
+} from '../db/schema/index.js';
+import { withTenant, type Tx } from '../db/tenant.js';
+import { FISCAL_ISSUER, FISCAL_RULES } from './tokens.js';
+
+/**
+ * Durante o desenvolvimento, só homologação (CLAUDE.md). Produção fica bloqueada no código:
+ * mudar isto exige decisão explícita e emissor real com certificado.
+ */
+const ENVIRONMENT = 'homologation' as const;
+
+type IssuanceRow = typeof invoiceIssuances.$inferSelect;
+
+export interface IssuanceView {
+  id: string;
+  saleId: string;
+  reference: string;
+  status: IssuanceRow['status'];
+  accessKey: string | null;
+  number: string | null;
+  series: string | null;
+  sefazCode: string | null;
+  sefazMessage: string | null;
+  requestedAt: string;
+  authorizedAt: string | null;
+}
+
+function toView(row: IssuanceRow): IssuanceView {
+  return {
+    id: row.id,
+    saleId: row.saleId,
+    reference: row.reference,
+    status: row.status,
+    accessKey: row.accessKey,
+    number: row.number,
+    series: row.series,
+    sefazCode: row.sefazCode,
+    sefazMessage: row.sefazMessage,
+    requestedAt: row.requestedAt.toISOString(),
+    authorizedAt: row.authorizedAt?.toISOString() ?? null,
+  };
+}
+
+const ACTIVE = ['requested', 'processing', 'authorized'] as const;
+/** Só pedidos ainda sem resposta final podem mudar (webhook repetido não muda nada). */
+const OPEN = ['requested', 'processing'] as const;
+
+/**
+ * Pedido de NF-e de uma venda confirmada. Garantias:
+ * - só com assinatura ativa (ou loja piloto liberada), cadastro fiscal completo e regras
+ *   fiscais validadas por contador;
+ * - a mesma venda nunca gera duas notas: um pedido ativo por venda (índice único) e a mesma
+ *   referência reenviada ao provedor em caso de falha;
+ * - a chamada ao provedor fica fora da transação (não segura trava no banco esperando a SEFAZ).
+ */
+@Injectable()
+export class InvoiceIssuanceService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(FISCAL_ISSUER) private readonly issuer: FiscalIssuer,
+    @Inject(FISCAL_RULES) private readonly rules: FiscalRules,
+    private readonly access: AccessService,
+  ) {}
+
+  async request(auth: AuthContext, saleId: string): Promise<IssuanceView> {
+    if (!isUuid(saleId)) throw new NotFoundException('Venda não encontrada');
+
+    const access = await this.access.forStore(auth.storeId);
+    if (access.status !== 'active' && access.status !== 'manual') {
+      throw new ForbiddenException(
+        'A emissão de nota exige assinatura ativa. No teste grátis, estoque e vendas funcionam, mas a nota não.',
+      );
+    }
+
+    let prepared: { issuance: IssuanceRow; invoice: SaleInvoiceDraft };
+    try {
+      prepared = await withTenant(this.db, auth, (tx) => this.prepare(tx, auth, saleId));
+    } catch (error) {
+      // Dois pedidos ao mesmo tempo: o segundo bate no índice único e reaproveita o primeiro.
+      if (isUniqueViolation(error, 'invoice_issuances_active_sale_uq')) {
+        return withTenant(this.db, auth, async (tx) =>
+          toView((await this.active(tx, auth, saleId))!),
+        );
+      }
+      throw error;
+    }
+
+    const { issuance, invoice } = prepared;
+    if (issuance.status === 'authorized') return toView(issuance);
+
+    let result: IssuanceResult;
+    try {
+      // A mesma referência de antes: se a primeira tentativa chegou ao provedor, não vira outra nota.
+      result = await this.issuer.issue({
+        reference: issuance.reference,
+        environment: ENVIRONMENT,
+        invoice,
+      });
+    } catch {
+      // Sem resposta (rede): o pedido fica "requested" e pode ser repetido com a mesma referência.
+      return toView(issuance);
+    }
+    return toView(await this.apply(auth.storeId, result));
+  }
+
+  /** Último pedido da venda (o ativo, ou o mais recente rejeitado/falho). */
+  latest(auth: AuthContext, saleId: string): Promise<IssuanceView | null> {
+    if (!isUuid(saleId)) throw new NotFoundException('Venda não encontrada');
+    return withTenant(this.db, auth, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(invoiceIssuances)
+        .where(and(eq(invoiceIssuances.storeId, auth.storeId), eq(invoiceIssuances.saleId, saleId)))
+        .orderBy(desc(invoiceIssuances.requestedAt), desc(invoiceIssuances.id))
+        .limit(1);
+      return row ? toView(row) : null;
+    });
+  }
+
+  /**
+   * Aviso (webhook) do provedor. Chega sem loja no contexto: a loja vem da referência exata
+   * (função SECURITY DEFINER) e o resto roda sob o RLS dela. Repetido, não muda nada.
+   */
+  async applyWebhook(payload: unknown): Promise<IssuanceView | null> {
+    const result = this.issuer.parseWebhook(payload);
+    if (!result) return null;
+    const storeId = await withTenant(this.db, {}, async (tx) => {
+      const { rows } = await tx.execute<{ store_id: string | null }>(
+        sql`select app_issuance_store_by_reference(${result.reference}) as store_id`,
+      );
+      return rows[0]?.store_id ?? null;
+    });
+    if (!storeId) return null;
+    return toView(await this.apply(storeId, result));
+  }
+
+  private active(tx: Tx, auth: AuthContext, saleId: string) {
+    return tx
+      .select()
+      .from(invoiceIssuances)
+      .where(
+        and(
+          eq(invoiceIssuances.storeId, auth.storeId),
+          eq(invoiceIssuances.saleId, saleId),
+          inArray(invoiceIssuances.status, [...ACTIVE]),
+        ),
+      )
+      .limit(1)
+      .then((rows) => rows[0]);
+  }
+
+  /** Confere tudo e grava (ou reaproveita) o pedido, numa transação com a venda travada. */
+  private async prepare(
+    tx: Tx,
+    auth: AuthContext,
+    saleId: string,
+  ): Promise<{ issuance: IssuanceRow; invoice: SaleInvoiceDraft }> {
+    const [row] = await tx
+      .select({ sale: sales, entry: stockEntries, vehicle: vehicles, buyer: parties })
+      .from(sales)
+      .innerJoin(
+        stockEntries,
+        and(eq(stockEntries.storeId, sales.storeId), eq(stockEntries.id, sales.stockEntryId)),
+      )
+      .innerJoin(
+        vehicles,
+        and(eq(vehicles.storeId, stockEntries.storeId), eq(vehicles.id, stockEntries.vehicleId)),
+      )
+      .innerJoin(
+        parties,
+        and(eq(parties.storeId, sales.storeId), eq(parties.id, sales.buyerPartyId)),
+      )
+      .where(and(eq(sales.storeId, auth.storeId), eq(sales.id, saleId)))
+      .for('update', { of: sales })
+      .limit(1);
+    if (!row) throw new NotFoundException('Venda não encontrada');
+    if (row.sale.status !== 'confirmed') {
+      throw new ConflictException('Só é possível emitir nota de uma venda confirmada');
+    }
+
+    const [store] = await tx.select().from(stores).where(eq(stores.id, auth.storeId)).limit(1);
+    if (
+      store?.fiscalStatus !== 'complete' ||
+      !store.cnpj ||
+      !store.stateRegistration ||
+      !store.uf
+    ) {
+      throw new UnprocessableEntityException(
+        'Complete o cadastro fiscal da empresa (CNPJ, inscrição estadual e certificado digital) para emitir nota',
+      );
+    }
+
+    const [regime] = await tx
+      .select({ regime: storeTaxRegimes.regime })
+      .from(storeTaxRegimes)
+      .where(
+        and(
+          eq(storeTaxRegimes.storeId, auth.storeId),
+          lte(storeTaxRegimes.validFrom, row.sale.soldOn),
+          or(isNull(storeTaxRegimes.validTo), gte(storeTaxRegimes.validTo, row.sale.soldOn)),
+        ),
+      )
+      .limit(1);
+
+    // Veículo com RENAVAM já foi registrado: seminovo. Critério a confirmar com o contador
+    // (docs/pendencias-contador.md, item 2).
+    const usedGood = row.vehicle.renavam !== null;
+    const rule = this.rules.codesFor({
+      uf: store.uf,
+      taxRegime: regime?.regime ?? null,
+      usedGood,
+      soldOn: row.sale.soldOn,
+    });
+    if (!rule.validated) throw new UnprocessableEntityException(rule.reason);
+
+    const invoice: SaleInvoiceDraft = {
+      issuer: { cnpj: store.cnpj, stateRegistration: store.stateRegistration, uf: store.uf },
+      recipient: {
+        kind: row.buyer.kind,
+        document: row.buyer.document ?? '',
+        name: row.buyer.name,
+      },
+      vehicle: {
+        description: [row.vehicle.brand, row.vehicle.model, row.vehicle.version]
+          .filter(Boolean)
+          .join(' '),
+        chassis: row.vehicle.chassis,
+        renavam: row.vehicle.renavam,
+        plate: row.vehicle.plate,
+        manufactureYear: row.vehicle.manufactureYear,
+        modelYear: row.vehicle.modelYear,
+        usedGood,
+      },
+      amount: moneyFromDecimal(row.sale.price),
+      soldOn: row.sale.soldOn,
+      codes: rule.codes,
+    };
+
+    const existing = await this.active(tx, auth, saleId);
+    if (existing) return { issuance: existing, invoice };
+
+    const { rows } = await tx.execute<{ id: string }>(sql`select uuidv7() as id`);
+    const [issuance] = await tx
+      .insert(invoiceIssuances)
+      .values({
+        id: rows[0]!.id,
+        storeId: auth.storeId,
+        saleId,
+        reference: `nm-${rows[0]!.id}`,
+        provider: this.issuer.provider,
+        environment: ENVIRONMENT,
+        status: 'requested',
+        createdBy: auth.userId,
+      })
+      .returning();
+    return { issuance: issuance!, invoice };
+  }
+
+  /** Grava a resposta do provedor. Pedido já finalizado não muda (resposta repetida é ignorada). */
+  private apply(storeId: string, result: IssuanceResult): Promise<IssuanceRow> {
+    return withTenant(this.db, { storeId }, async (tx) => {
+      const authorized = result.status === 'authorized';
+      const [updated] = await tx
+        .update(invoiceIssuances)
+        .set({
+          status: result.status,
+          accessKey: authorized ? result.accessKey : null,
+          number: result.number,
+          series: result.series,
+          sefazCode: result.sefazCode,
+          sefazMessage: result.sefazMessage,
+          authorizedAt: authorized ? sql`now()` : null,
+        })
+        .where(
+          and(
+            eq(invoiceIssuances.storeId, storeId),
+            eq(invoiceIssuances.reference, result.reference),
+            inArray(invoiceIssuances.status, [...OPEN]),
+          ),
+        )
+        .returning();
+      if (updated) return updated;
+      const [current] = await tx
+        .select()
+        .from(invoiceIssuances)
+        .where(
+          and(
+            eq(invoiceIssuances.storeId, storeId),
+            eq(invoiceIssuances.reference, result.reference),
+          ),
+        )
+        .limit(1);
+      if (!current) throw new NotFoundException('Pedido de nota não encontrado');
+      return current;
+    });
+  }
+}

@@ -1,5 +1,27 @@
 # Progresso
 
+## 01/12/2026 · Sessão 21 · Emissor fiscal (sem certificado)
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Decisões tomadas na sessão**
+
+- Interface `FiscalIssuer` (o "EmissorFiscal" do `CLAUDE.md`, nome em inglês) e esquema `invoice_issuances` aprovados.
+- Pode emitir: assinatura `active` ou loja piloto liberada (`manual`). Teste grátis nunca emite.
+- Ambiente fixo em homologação no código; produção bloqueada.
+
+**Feito**
+
+- `packages/fiscal`: `FiscalIssuer` (`issue`, `getStatus`, `parseWebhook`), `SaleInvoiceDraft` (emitente, destinatário, veículo, valor em centavos, códigos fiscais), `FiscalRules` + `PendingFiscalRules` (recusa até haver regra validada por contador), `FakeFiscalIssuer` (autoriza, rejeita, processa, falha de rede; mesma referência nunca gera duas notas).
+- Migração `0010_invoice_issuances` (RLS): pedido de NF-e por venda com referência única, provedor, ambiente, status (`requested` → `processing` → `authorized`/`rejected`/`failed`), chave, número, série, retorno da SEFAZ. Um pedido ativo por venda (índice único parcial). Função `app_issuance_store_by_reference` (`SECURITY DEFINER`) para o webhook achar a loja pela referência exata.
+- API: `InvoiceIssuanceService` (sem rota pública ainda). `request` confere acesso, venda confirmada, cadastro fiscal completo e regras validadas; grava o pedido numa transação e chama o provedor fora dela; em falha de rede reenvia com a mesma referência; pedidos simultâneos reaproveitam o mesmo. `applyWebhook` ignora aviso repetido ou atrasado. Por padrão: emissor falso + regras pendentes (toda emissão recusada).
+- Critério provisório de seminovo (`indBemMovelUsado`): veículo com RENAVAM. A confirmar com o contador (item 2).
+- Testes: 4 do pacote fiscal; 9 de integração (teste grátis bloqueado, cadastro e regras, venda não confirmada, autoriza uma vez, simultâneos, falha de rede, rejeição e nova tentativa, webhook repetido, isolamento); bloco no teste de RLS (inclui a função do webhook).
+
+**Próximo passo**
+
+Com certificado A1: `FocusNfeIssuer` (homologação) atrás da mesma interface, rota de webhook com segredo e tela "Emitir nota" na venda. Com o contador: regras do item 2 em tabela com vigência.
+
 ## 01/12/2026 · Sessão 20 · Teste de NF-e (preparação)
 
 **Horas:** ≈ 1 h (ajustar com o tempo real)

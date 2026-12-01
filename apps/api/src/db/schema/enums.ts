@@ -67,3 +67,17 @@ export const paymentMethod = pgEnum('payment_method', [
   'transfer',
   'trade_in',
 ]);
+
+export const fiscalProvider = pgEnum('fiscal_provider', ['fake', 'focus_nfe']);
+
+export const fiscalEnvironment = pgEnum('fiscal_environment', ['homologation', 'production']);
+
+/** Pedido de nota: requested (gravado, ainda sem resposta) → processing → authorized/rejected/failed. */
+export const issuanceStatus = pgEnum('issuance_status', [
+  'requested',
+  'processing',
+  'authorized',
+  'rejected',
+  'failed',
+  'cancelled',
+]);

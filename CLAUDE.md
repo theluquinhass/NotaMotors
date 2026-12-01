@@ -35,7 +35,7 @@ Volume do Postgres criado antes de 27/11/2026 não tem o papel `notamotors_app` 
   - `apps/api`: NestJS (compilado com SWC).
   - `apps/site` (marco 2): landing page em HTML pré-renderizado.
   - `packages/shared`: tipos e schemas Zod usados por web e API.
-  - `packages/fiscal`: regras fiscais.
+  - `packages/fiscal`: regras fiscais e a interface `FiscalIssuer` (o "EmissorFiscal"), com `FakeFiscalIssuer` para testes e `PendingFiscalRules` (recusa emissão até haver regra validada).
 - Tudo em ESM (`"type": "module"`): o NestJS 12 só funciona como ESM. Imports relativos no backend e nos pacotes levam extensão `.js` (`./app.module.js`).
 - Pacotes internos: o código-fonte é usado direto no front e nos testes (condição `@notamotors/source`); a API rodando em Node usa o `dist` compilado, por isso `pnpm dev` compila `packages/*` antes de subir.
 - TypeScript fixo em 6.0 (`~6.0.3`): a 7.0 (versão em Go) ainda não é suportada pelo typescript-eslint.
@@ -94,6 +94,7 @@ Loja sem cadastro fiscal completo usa estoque e vendas, mas não emite nota.
 - `status_events` (pronta, `0006`): histórico de status da entrada de estoque. Só cresce: a API não tem `UPDATE`/`DELETE`.
 - `sales` (pronta, migração `0008`): entrada de estoque, comprador, quem vendeu (`salesperson_user_id`, FK composta para `memberships`), data, preço, status (`draft` | `confirmed` | `cancelled`), `external_invoice_key` (nota emitida fora até o marco 2). No máximo uma venda em aberto (rascunho ou confirmada) por entrada. Confirmar exige comprador com CPF/CNPJ e soma dos pagamentos = preço. Cancelar confirmada: só o dono; com troca, bloqueado no marco 1.
 - `sale_payments` (pronta, `0008`): forma (pix, dinheiro, financiamento, cartão, transferência, `trade_in`) e valor; `trade_in` guarda o veículo e o km no rascunho e aponta para a nova `acquisition` depois de confirmar.
+- `invoice_issuances` (migração `0010`): pedido de NF-e por venda confirmada; referência única enviada ao provedor; um pedido ativo por venda; webhook acha a loja pela função `app_issuance_store_by_reference`. Serviço `InvoiceIssuanceService` (sem rota pública ainda), emissor falso e regras pendentes por padrão.
 - `files`: referência a objetos no S3.
 - Todas as tabelas: `store_id`, FKs compostas `(store_id, id)`, `created_at`, `updated_at`, `created_by`.
 - CNPJ e IE sempre como texto, sem pontuação, em maiúsculas (CNPJ alfanumérico, IN RFB 2.229/2024). Dígito verificador do CNPJ em `packages/shared/src/cnpj.ts` (conferido com o exemplo oficial `12.ABC.345/01DE-35`).
