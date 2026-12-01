@@ -1594,3 +1594,233 @@ a.stat:hover {
 .dashboard-notice {
   margin: 0 0 1.5rem;
 }
+
+/* ==========================================================================
+   Resultados (valores) e gráfico
+   ========================================================================== */
+
+.financial {
+  margin-bottom: 1.5rem;
+}
+
+.financial .section-head {
+  flex-wrap: wrap;
+}
+
+.filters.compact {
+  margin: 0;
+}
+
+.filters.compact a {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.financial-period {
+  margin: 0.25rem 0 1rem;
+}
+
+.money-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.75rem;
+}
+
+.money-stat {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.money-value {
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.money-value.positive {
+  color: var(--success-text);
+}
+
+.money-value.negative {
+  color: var(--danger);
+}
+
+.money-hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.financial-chart-title {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.financial-note {
+  margin-top: 1rem;
+}
+
+/* Gráfico: cores validadas (azul/laranja, slots 1 e 2) para cada tema. */
+.viz {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --viz-grid: #e5e9f0;
+  --viz-axis: var(--muted);
+}
+
+@media (prefers-color-scheme: dark) {
+  .viz {
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --viz-grid: #1f2937;
+  }
+}
+
+.viz-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.viz-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.viz-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+}
+
+.viz-swatch.series-1 {
+  background: var(--series-1);
+}
+
+.viz-swatch.series-2 {
+  background: var(--series-2);
+}
+
+.viz-plot {
+  position: relative;
+}
+
+.viz-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.viz-grid {
+  stroke: var(--viz-grid);
+  stroke-width: 1;
+}
+
+.viz-baseline {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.viz-axis {
+  fill: var(--viz-axis);
+  /* Unidades do viewBox (640 de largura): o SVG escala com a tela, ~13px num painel largo. */
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-bar.series-1 {
+  fill: var(--series-1);
+}
+
+.viz-bar.series-2 {
+  fill: var(--series-2);
+}
+
+.viz-hover-band {
+  fill: var(--surface-hover);
+}
+
+.viz-hit {
+  fill: transparent;
+  cursor: default;
+  outline: none;
+}
+
+.viz-tooltip {
+  position: absolute;
+  top: 1rem;
+  display: grid;
+  gap: 0.2rem;
+  min-width: 11rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  font-size: 0.82rem;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.viz-tooltip span {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.viz-tooltip b {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-tooltip.to-left {
+  transform: translateX(calc(-100% - 8px));
+}
+
+.viz-tooltip.to-right {
+  transform: translateX(8px);
+}
+
+.viz-table {
+  margin-top: 0.75rem;
+  font-size: 0.88rem;
+}
+
+.viz-table summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.viz-table table {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-table th,
+.viz-table td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+
+.viz-table th:first-child {
+  text-align: left;
+}

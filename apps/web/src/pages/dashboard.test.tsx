@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeMe, mockApi, renderApp, STORE } from '../test/render-app';
 
@@ -44,6 +44,29 @@ const entry = {
   updatedAt: '2026-11-21T00:00:00.000Z',
 };
 
+const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
+const financial = (period: string, revenue: number) => ({
+  status: 200,
+  body: {
+    period: { key: period, from: '2026-12-01', to: '2026-12-01' },
+    sales: {
+      count: 2,
+      revenue,
+      cost: 8_500_000,
+      grossProfit: revenue - 8_500_000,
+      averageTicket: revenue / 2,
+    },
+    purchases: { count: 3, amount: 12_000_000 },
+    preparationCosts: 250_050,
+    stock: { count: 4, capital: 20_000_000, pricedCount: 3, potentialProfit: 2_100_000 },
+    monthly: months.map((month, i) => ({
+      month,
+      revenue: i === 5 ? revenue : 0,
+      grossProfit: i === 5 ? revenue - 8_500_000 : 0,
+    })),
+  },
+});
+
 const LISTS = {
   'GET /stores/current': { status: 200, body: STORE },
   'GET /stock?status=open&q=&page=1': page(12, [entry]),
@@ -54,7 +77,11 @@ const LISTS = {
 
 describe('dashboard', () => {
   it('shows the numbers of the store and the vehicles in stock', async () => {
-    mockApi({ 'GET /auth/me': { status: 200, body: fakeMe() }, ...LISTS });
+    mockApi({
+      'GET /auth/me': { status: 200, body: fakeMe() },
+      ...LISTS,
+      'GET /dashboard/financial?period=month': financial('month', 10_000_000),
+    });
     renderApp('/app');
     expect(await screen.findByRole('heading', { name: 'Olá, Maria' })).toBeTruthy();
     const stat = async (label: string) =>
@@ -67,11 +94,39 @@ describe('dashboard', () => {
     expect(screen.getByRole('link', { name: 'Entrada por compra' })).toBeTruthy();
   });
 
-  it('a seller sees no purchase entry shortcut nor the fiscal notice', async () => {
-    mockApi({ 'GET /auth/me': { status: 200, body: { ...fakeMe(), role: 'seller' } }, ...LISTS });
+  it('a seller sees no purchase entry shortcut, no fiscal notice and no money results', async () => {
+    const calls = mockApi({
+      'GET /auth/me': { status: 200, body: { ...fakeMe(), role: 'seller' } },
+      ...LISTS,
+    });
     renderApp('/app');
     expect(await screen.findByRole('link', { name: 'Nova venda' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Entrada por compra' })).toBeNull();
     expect(screen.queryByText(/Para emitir nota fiscal/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Resultados' })).toBeNull();
+    expect(calls.some((c) => c.key.startsWith('GET /dashboard/financial'))).toBe(false);
+  });
+
+  it('the owner sees revenue, gross profit and margin, and can change the period', async () => {
+    const calls = mockApi({
+      'GET /auth/me': { status: 200, body: fakeMe() },
+      ...LISTS,
+      'GET /dashboard/financial?period=month': financial('month', 10_000_000),
+      'GET /dashboard/financial?period=last_month': financial('last_month', 12_000_000),
+    });
+    renderApp('/app');
+    expect(await screen.findByRole('heading', { name: 'Resultados' })).toBeTruthy();
+    // Lucro bruto 100.000 − 85.000: aparece no cartão e na tabela do gráfico.
+    expect((await screen.findAllByText('R$ 15.000,00')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Margem de 15%')).toBeTruthy();
+    expect(screen.getByText('R$ 2.500,50')).toBeTruthy(); // despesas de preparação
+    expect(screen.getByText('R$ 21.000,00')).toBeTruthy(); // lucro potencial do estoque
+    expect(screen.getByRole('img', { name: /Faturamento e lucro bruto/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Mês passado' }));
+    expect((await screen.findAllByText('R$ 35.000,00')).length).toBeGreaterThan(0); // 120.000 − 85.000
+    await waitFor(() =>
+      expect(calls.some((c) => c.key === 'GET /dashboard/financial?period=last_month')).toBe(true),
+    );
   });
 });

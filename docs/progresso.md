@@ -1,5 +1,27 @@
 # Progresso
 
+## 01/12/2026 · Sessão 22 · Resultados no painel
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+Métricas estavam previstas para o marco 2; entraram agora a pedido.
+
+**Decisões tomadas na sessão**
+
+- Lucro **bruto** = preço de venda − (compra + preparação do veículo), antes de impostos, comissões e despesas fixas (que o sistema ainda não registra; financeiro fica para depois da versão 1).
+- Só o dono vê os resultados (o vendedor recebe 403 e a tela nem pede).
+
+**Feito**
+
+- API `GET /api/dashboard/financial?period=month|last_month|last_90_days|year` (datas pelo relógio do banco em São Paulo; contas em NUMERIC no SQL, centavos só na saída): faturamento, custo dos vendidos, lucro bruto, ticket médio, compras (inclui trocas), despesas de preparação, capital em estoque, lucro potencial do estoque e série de 6 meses. Sem mudança no modelo de dados.
+- Painel: seção **Resultados** (seletor de período pela URL `?periodo=`, 8 cartões em reais, margem em %) e gráfico de barras agrupadas (faturamento × lucro bruto, 6 meses) em SVG próprio: cores validadas para claro e escuro (azul/laranja), legenda, dica ao passar o mouse ao lado do mês e "Ver em tabela" para teclado e leitor de tela.
+- Testes: 6 e2e (valores ao centavo, rascunho/cancelada não contam, períodos, vendedor 403, isolamento, login) e 1 de tela (valores, margem, troca de período; vendedor não pede os resultados).
+- **Conferido no navegador** com a conta de teste (novembro): faturamento R$ 144.000, custo R$ 128.600, lucro bruto R$ 15.400 (10,7%), compras R$ 703.800, preparação R$ 7.320, tudo batendo com os dados. Ajustados: tamanho das letras do gráfico e posição da dica.
+
+**Próximo passo**
+
+Se quiser lucro líquido: cadastro de despesas fixas da loja (tabela nova, esquema antes). Fiscal: certificado A1 e respostas do contador.
+
 ## 01/12/2026 · Sessão 21 · Emissor fiscal (sem certificado)
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

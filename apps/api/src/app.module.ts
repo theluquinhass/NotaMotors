@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './db/database.module.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { HealthController } from './health/health.controller.js';
 import { PartiesModule } from './parties/parties.module.js';
@@ -21,6 +22,7 @@ import { VehiclesModule } from './vehicles/vehicles.module.js';
     SalesModule,
     TeamModule,
     InvoicesModule,
+    DashboardModule,
   ],
   controllers: [HealthController],
 })

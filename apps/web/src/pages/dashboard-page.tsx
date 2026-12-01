@@ -13,6 +13,7 @@ import { api } from '../api/client';
 import { AppLayout } from '../components/app-layout';
 import { ClockIcon, PlusIcon, SalesIcon, StockIcon } from '../components/icons';
 import { formatDate } from '../format';
+import { FinancialSection } from './dashboard/financial-section';
 import { StatusBadge } from './stock/status-badge';
 import { vehicleTitle } from './vehicles/vehicle-labels';
 
@@ -122,6 +123,9 @@ export function DashboardPage({ me }: { me: MeResponse }) {
           tone="green"
         />
       </section>
+
+      {/* Valores (compra, custo, lucro): só o dono vê; o servidor também recusa o vendedor. */}
+      {isOwner ? <FinancialSection /> : null}
 
       <section aria-labelledby="recent-title">
         <div className="section-head">
