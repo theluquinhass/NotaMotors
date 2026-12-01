@@ -1,0 +1,47 @@
+# API fiscal: Focus NFe × NFE.io
+
+Pesquisa feita em 01/12/2026, nas documentações públicas das duas empresas. Nada foi testado ainda (sem certificado A1). Reconferir antes de contratar.
+
+## Contexto
+
+- Estado piloto: **Rio Grande do Norte (Parelhas)**. A NF-e de contribuintes do RN é autorizada pela **SVRS** (Sefaz Virtual do Rio Grande do Sul), conforme a Portaria GS/SET nº 16/2013 e aviso da SEFAZ-RN de 2024. Em contingência, o ambiente nacional SVC-AN. As duas APIs cuidam disso; não precisamos falar com a SVRS direto.
+- **As duas exigem certificado A1 até para homologação** (a homologação é o ambiente real da SEFAZ, marcado como teste, com "SEM VALOR FISCAL" no DANFE). Sem certificado, não há emissão de teste em nenhuma delas.
+- **Grupo de veículo da NF-e (`veicProd`) é para veículo novo (0 km).** Para seminovo, o que entra é o indicador de bem móvel usado (`indBemMovelUsado`), ligado ao crédito presumido da reforma tributária. Como descrever o seminovo no item (chassi, RENAVAM, placa em informações adicionais?) é pergunta para o contador (item 2 de `pendencias-contador.md`).
+
+## Comparação
+
+| Ponto                        | Focus NFe                                                                                                                                                                                           | NFE.io                                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ambientes                    | URLs separadas: `homologacao.focusnfe.com.br` e `api.focusnfe.com.br` (`/v2`)                                                                                                                       | Mesmo host (`api.nfse.io/v2`); o ambiente vem da inscrição estadual cadastrada                                                               |
+| Autenticação                 | HTTP Basic com o token (senha vazia)                                                                                                                                                                | Cabeçalho `Authorization` com a chave da API                                                                                                 |
+| Emissão                      | `POST /v2/nfe?ref=<nossa referência>`; assíncrona (`processando_autorizacao` → `autorizado` / `erro_autorizacao`); consulta `GET /v2/nfe/{ref}`                                                     | `POST /v2/companies/{id}/productinvoices`; assíncrona (`Created`, `Processing`, `Issued`, `Error`, `IssueDenied`…); consulta pelo `id` deles |
+| Emissão duplicada            | Referência é nossa (`ref` = id da venda). Reenvio do mesmo `ref` devolve `already_processed` ou `pending_operation`, mas a documentação **não promete** idempotência                                | **Sem chave de idempotência**: "cada POST de emissão cria uma nova nota". Em falha de rede, orientam consultar a lista antes de reenviar     |
+| Webhook                      | `POST /v2/hooks` (evento `nfe`), com cabeçalho de autorização configurável e reenvio de notificação perdida                                                                                         | Eventos `product_invoice.issued_successfully`, `issued_error` etc.; entrega "pelo menos uma vez" (`X-Hook-Id`)                               |
+| Certificado A1               | `POST /v2/empresas` com `arquivo_certificado_base64` e `senha_certificado`; valida CNPJ e validade; tem `dry_run=1`                                                                                 | Upload em `/companies/{id}/certificates` (campos não lidos)                                                                                  |
+| Bem móvel usado              | `bem_movel_usado` (tag `indBemMovelUsado`) no item                                                                                                                                                  | `usedMovableGood` no item, desde 19/08/2026                                                                                                  |
+| Veículo 0 km (`veicProd`)    | Campos `veiculo_*` no item (chassi, cor, combustível, anos, marca/modelo…)                                                                                                                          | `items[].vehicleDetail`                                                                                                                      |
+| Reforma tributária (IBS/CBS) | Campos `ibs_cbs_situacao_tributaria`, `ibs_cbs_classificacao_tributaria`, alíquotas e valores, crédito presumido (NT 2025.002-RTC v1.52)                                                            | Grupo `items[].tax.IBSCBS` (`situationCode`, `classCode`); modo `OfficialService` usa a calculadora oficial; não aceita Imposto Seletivo     |
+| Preço                        | Público: **Solo R$ 94,90/mês**, 1 CNPJ, 100 documentos, R$ 0,11 por documento extra; **Start R$ 119,90**, 3 CNPJs (R$ 39,90 por CNPJ a mais); 30 dias de teste. Homologação gratuita: não informado | NF-e **sem preço público** ("fale com um especialista"); a página de preços é de NFS-e                                                       |
+
+## Recomendação
+
+**Focus NFe** para o teste de homologação e o marco 2:
+
+1. A referência da nota é nossa (`ref` = id da venda), o que encaixa na regra do `CLAUDE.md`: "a mesma venda nunca gera duas notas". Mesmo assim, a garantia fica do nosso lado: tabela de emissões com uma emissão ativa por venda, consulta por `ref` antes de qualquer reenvio e webhook tratado como "pode chegar duas vezes".
+2. Preço público e previsível para a loja piloto (Solo: R$ 94,90 com 100 documentos).
+3. Homologação e produção em URLs separadas: difícil emitir em produção por engano (regra do `CLAUDE.md`: só homologação durante o desenvolvimento).
+4. Já tem os campos de bem móvel usado e IBS/CBS.
+
+Pontos a confirmar com o suporte da Focus antes de contratar: (a) o que acontece ao reenviar o mesmo `ref` (idempotência documentada?); (b) se a homologação conta documentos do plano; (c) se o teste de 30 dias cobre a homologação com o certificado da loja piloto.
+
+## Próximos passos
+
+1. **Sem certificado (já dá para fazer):** interface `EmissorFiscal` no código, com um emissor falso para os testes, e o desenho da tabela de emissões (uma por venda). Nenhuma alíquota, CFOP, CST ou cClassTrib inventado: esses valores esperam o contador.
+2. **Com certificado:** cadastrar a empresa piloto na Focus (homologação), emitir uma nota de teste de um seminovo e guardar o XML de exemplo sem dados pessoais.
+3. **Com o contador:** item 2 de `pendencias-contador.md` (como descrever o seminovo na NF-e, natureza da operação, CFOP e tributação de usados no RN).
+
+## Fontes
+
+- Focus NFe: [documentação da API](https://doc.focusnfe.com.br/), [emitir NF-e](https://doc.focusnfe.com.br/reference/emitir_nfe.md), [webhooks](https://doc.focusnfe.com.br/docs/webhooks.md), [empresas](https://doc.focusnfe.com.br/reference/criar_empresa.md), [IBS e CBS](https://doc.focusnfe.com.br/docs/ibs-e-cbs.md), [campos da NF-e](https://campos.focusnfe.com.br/nfe/NotaFiscalXML.html), [preços](https://focusnfe.com.br/precos/)
+- NFE.io: [quickstart NF-e](https://nfe.io/docs/documentacao/reforma-tributaria/conceitos-funcionais/nota-fiscal-de-produto/quickstart-nfe-api/), [processamento e idempotência](https://nfe.io/docs/emissao-nfe-nfce-processamento-resiliencia-e-contingencia/), [layout NF-e RTC](https://nfe.io/docs/documentacao/reforma-tributaria/conceitos-funcionais/nota-fiscal-de-produto/documentacao-layout-nfe-rtc/), [certificados](https://nfe.io/docs/desenvolvedores/rest-api/nota-fiscal-de-produto-v2/companies-certificates/), [NF-e de produto](https://nfe.io/nota-fiscal-de-produto-eletronica/)
+- RN/SVRS: [Portaria GS/SET nº 16/2013](https://www.normasbrasil.com.br/norma/portaria-16-2013-rn_250912.html), [aviso SEFAZ-RN 2024](https://www.legisweb.com.br/noticia/?id=28841)

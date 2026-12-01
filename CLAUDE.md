@@ -155,7 +155,7 @@ Em aberto (perguntar antes de implementar): gateway de pagamento; preço (propos
 - Dinheiro nunca em float: `NUMERIC(14,2)` no banco; centavos inteiros no código (tipo `Money` em `packages/shared/src/money.ts`), conversão só na camada de repositório (`moneyFromDecimal`/`moneyToDecimal`).
 - Todo dado pertence a uma loja. Toda consulta filtra pela loja do usuário autenticado, e o RLS do Postgres bloqueia o resto. Cada recurso novo tem teste provando que uma loja não acessa dados de outra.
 - Regras fiscais ficam em `packages/fiscal`, por estado, regime e data de vigência. Alíquotas e códigos em tabelas com vigência, nunca fixos no código.
-- A API fiscal (candidatas: Focus NFe e NFE.io, ainda não testadas) fica atrás da interface `EmissorFiscal`. A emissão é idempotente: a mesma venda nunca gera duas notas.
+- A API fiscal (recomendada: Focus NFe; comparação em `docs/api-fiscal.md`) fica atrás da interface `EmissorFiscal`. A emissão é idempotente: a mesma venda nunca gera duas notas.
 - Certificados digitais e senhas criptografados; nunca em log, repositório ou teste.
 - LGPD: dados de teste fictícios; XMLs de exemplo sem dados pessoais.
 - Durante o desenvolvimento, emitir nota somente em homologação, nunca em produção.
@@ -178,7 +178,8 @@ Contexto conferido em 26/11/2026 (reconferir antes de cada entrega):
 ## Pendências
 
 - Certificado A1 para o teste de homologação: ainda sem definição.
-- Estado piloto: decidir mais para frente.
+- Estado piloto: **Rio Grande do Norte (Parelhas)**, decidido em 01/12/2026. NF-e do RN é autorizada pela SVRS.
+- API fiscal: recomendação **Focus NFe** (`docs/api-fiscal.md`), a confirmar com o suporte (idempotência do `ref`, homologação no plano). As duas candidatas exigem certificado A1 até em homologação.
 - Publicação (fim do bloco Base): escolher provedor para API, front e Postgres (região São Paulo) e o custo mensal aceitável.
 - Inscrição estadual: só o formato genérico é conferido; regra por UF aguarda fonte oficial (`docs/pendencias-contador.md`, item 1).
 

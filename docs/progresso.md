@@ -1,5 +1,25 @@
 # Progresso
 
+## 01/12/2026 · Sessão 20 · Teste de NF-e (preparação)
+
+**Horas:** ≈ 1 h (ajustar com o tempo real)
+
+**Decisões tomadas na sessão**
+
+- Estado piloto: Rio Grande do Norte (Parelhas).
+- Sem certificado A1 por enquanto: a sessão foi de pesquisa e comparação, sem emissão.
+
+**Feito**
+
+- `docs/api-fiscal.md`: comparação Focus NFe × NFE.io (ambientes, emissão, duplicidade, webhook, certificado, bem móvel usado, IBS/CBS, preço), com fontes. Recomendação: Focus NFe.
+- Achados: as duas exigem A1 até em homologação; NF-e do RN é autorizada pela SVRS; o grupo `veicProd` é para veículo 0 km (seminovo usa `indBemMovelUsado`); a NFE.io não tem chave de idempotência.
+- `docs/pendencias-contador.md`: item 2 (como descrever o seminovo na NF-e, natureza da operação, CFOP e ICMS no RN).
+- `CLAUDE.md`: estado piloto e API fiscal recomendada.
+
+**Próximo passo**
+
+Interface `EmissorFiscal` com emissor falso para testes e desenho da tabela de emissões (uma por venda), sem códigos fiscais. Mudança no modelo de dados: mostrar o esquema antes.
+
 ## 30/11/2026 · Sessão 19 · Visual do frontend
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)
