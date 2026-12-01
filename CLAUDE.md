@@ -27,7 +27,7 @@ Volume do Postgres criado antes de 27/11/2026 não tem o papel `notamotors_app` 
 
 - TypeScript em todo o projeto.
 - Monorepo com pnpm workspaces (sem Turborepo por enquanto):
-  - `apps/web`: React + Vite, React Router 8, TanStack Query, React Hook Form + `@hookform/resolvers` com os schemas Zod de `packages/shared`. CSS próprio (`src/styles.css`, variáveis de cor com tema claro/escuro), sem biblioteca visual.
+  - `apps/web`: React + Vite, React Router 8, TanStack Query, React Hook Form + `@hookform/resolvers` com os schemas Zod de `packages/shared`. CSS próprio (`src/styles.css`, tokens com tema claro/escuro), sem biblioteca visual. Visual "painel profissional" (30/11/2026): menu lateral (`AppLayout`, gaveta no celular), fonte Inter via `@fontsource/inter`, ícones SVG próprios em `src/components/icons.tsx`.
     - Proteção de rota só com dados do servidor: `RequireAccess` (sem sessão → `/login`; bloqueada → `/checkout`), `RequireSession`, `GuestOnly` (`src/auth/guards.tsx`).
     - Qualquer 401 zera o `/auth/me`; qualquer 402 `ACCESS_BLOCKED` recarrega o `/auth/me` (`src/api/query-client.ts`).
     - Testes de tela com a API simulada: `mockApi()` e `renderApp()` em `src/test/render-app.tsx`.

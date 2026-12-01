@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.0",
     "@hookform/resolvers": "^7.0.9",
     "@notamotors/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.4",

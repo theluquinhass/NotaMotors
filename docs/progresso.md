@@ -1,5 +1,29 @@
 # Progresso
 
+## 30/11/2026 · Sessão 19 · Visual do frontend
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Decisões tomadas na sessão**
+
+- Direção visual "Painel profissional" (escolhida entre três propostas); fonte Inter instalada no projeto (`@fontsource/inter`, dependência aprovada; sem chamar o Google Fonts). Ícones SVG próprios, sem biblioteca.
+- Plano salvo em `.claude/plan/frontend-redesign.md`.
+
+**Feito**
+
+- `styles.css` reescrito: tokens claro/escuro (superfícies, marca, situações, menu), sombras, raios, foco visível, transições curtas (desligadas com `prefers-reduced-motion`).
+- `components/icons.tsx`: ícones de traço e a marca (logo).
+- `AppLayout`: menu lateral escuro e fixo com ícones, loja, usuário (avatar com iniciais e papel) e Sair; no celular, gaveta com ☰ (fecha ao navegar, ao tocar fora e com Esc; fechada fica fora do Tab); selo do teste grátis no topo.
+- `AuthLayout`: tela dividida com painel da marca (some no celular).
+- Componentes: botões, campos, escolhas em pílula, busca com ícone, filtros em pílula, listas com seta, selos coloridos por situação (verde, âmbar, cinza), estados vazios com ícone, detalhes com rótulos, totais em caixa, linha do tempo no histórico, seletor com busca.
+- Painel inicial: números (em estoque, reservados, vendas em rascunho, vendas confirmadas) com a API existente, atalhos (entrada por compra só para o dono) e veículos em estoque. Aviso de cadastro fiscal só para o dono.
+- Testes: 2 de tela do painel; nenhum teste antigo precisou mudar (nomes acessíveis mantidos).
+- **Conferido no navegador** (cópia em portas 3100/5180): login, painel, detalhe do estoque, entrada por compra em tema escuro, estoque e gaveta no celular. Corrigidos na revisão: sombra da gaveta vazando, selo do teste quebrando linha, traço da linha do tempo, detalhes em uma coluna só no celular.
+
+**Próximo passo**
+
+Publicação (provedor e custo) ou teste de NF-e (se houver certificado A1).
+
 ## 30/11/2026 · Sessão 18 · Equipe (telas) e visão do vendedor
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)
