@@ -173,7 +173,7 @@ Contexto conferido em 26/11/2026 (reconferir antes de cada entrega):
 - IBS e CBS na NF-e: regime regular desde 3/8/2026; Simples Nacional a partir de 1/3/2027.
 - Usado comprado de pessoa física ou MEI: a partir de 2027, o regime regular tem crédito presumido de IBS/CBS, só na revenda do mesmo veículo, vinculado ao RENAVAM. A nota de entrada usa `indBemMovelUsado`. Guardar tipo do vendedor, valor, RENAVAM e nota de entrada desde o marco 1. Não calcular o valor do crédito sem regra validada.
 - Usados têm base reduzida de ICMS (Convênio 15/1981); a alíquota varia por estado.
-- RENAVE é obrigatório (Res. Contran 1.026/2026) e cada registro pede NF-e autorizada.
+- RENAVE é obrigatório também para usados (Res. Contran 1.026/2026, prazo de adequação ~29/09/2026) e cada registro pede NF-e emitida de forma sincronizada. Sistemas de gestão de lojas (como o NotaMotors) **não podem ser integradoras**: integrar com uma integradora autorizada. Detalhes em `docs/renave.md`.
 - Revenda de carros ou motos usados não cabe no MEI.
 - Marco 2, proposta: calculadora oficial da Receita (Java) como serviço separado, atrás de um adaptador. A versão 1.7.2 não emite NF-e e só tem as alíquotas de 2026.
 
@@ -181,6 +181,7 @@ Contexto conferido em 26/11/2026 (reconferir antes de cada entrega):
 
 - Certificado A1 para o teste de homologação: ainda sem definição.
 - Estado piloto: **Rio Grande do Norte (Parelhas)**, decidido em 01/12/2026. NF-e do RN é autorizada pela SVRS.
+- RENAVE: a loja piloto **não aderiu** (01/12/2026) e o prazo venceu em ~28/09/2026, sem prorrogação achada. Integradora a escolher: candidatas IntegraRenave, Renavix e Renave Fácil, nenhuma com autorização comprovada; perguntas prontas em `docs/renave.md`.
 - API fiscal: recomendação **Focus NFe** (`docs/api-fiscal.md`), a confirmar com o suporte (idempotência do `ref`, homologação no plano). As duas candidatas exigem certificado A1 até em homologação.
 - Publicação (fim do bloco Base): escolher provedor para API, front e Postgres (região São Paulo) e o custo mensal aceitável.
 - Inscrição estadual: só o formato genérico é conferido; regra por UF aguarda fonte oficial (`docs/pendencias-contador.md`, item 1).

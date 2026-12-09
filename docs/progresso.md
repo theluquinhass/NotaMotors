@@ -1,5 +1,22 @@
 # Progresso
 
+## 01/12/2026 · Sessão 23 · Pesquisa RENAVE
+
+**Horas:** ≈ 0,5 h (ajustar com o tempo real)
+
+**Feito**
+
+- `docs/renave.md`: leitura da Resolução Contran nº 1.026/2026 (texto oficial): RENAVE obrigatório para novos e usados, adesão pelo Credencia com e-CNPJ e CNAE de compra e venda, só via integradora autorizada, NF-e sincronizada em cada registro, dados exigidos por operação (CRV e código de segurança na venda, ATPV digital, identificação prévia ou vistoria), multa gravíssima e bloqueio de gravame sem RENAVE.
+- Descoberta: sistemas de gestão de lojas não podem ser integradoras (Anexo, item 1.3.2.4); o caminho é integrar com uma integradora autorizada.
+- `CLAUDE.md`: contexto do RENAVE atualizado.
+- A loja piloto não aderiu ao RENAVE. O prazo venceu em ~28/09/2026 e não achei prorrogação publicada. Mapa do Serpro de 07/08/2026: RN "sem adesão" (confirmar com o Detran-RN). Seção "Situação da loja piloto" em `docs/renave.md`.
+- Página de serviço do gov.br/Serpro lida: desatualizada (15/12/2025, modelo anterior à Res. 1.026).
+- Circular Senatran 2/2026 (texto oficial): cronograma de fases até 20/11/2026, sem lista de integradoras. Comparação de integradoras (IntegraRenave, Renavix, Renave Fácil) e perguntas para mandar a elas, em `docs/renave.md`. Nenhuma prova autorização da Senatran pelas regras novas.
+
+**Próximo passo**
+
+A loja: falar com o contador ou o despachante e aderir pelo Credencia com uma integradora. NotaMotors: mandar as perguntas de `docs/renave.md` para IntegraRenave, Renavix e Renave Fácil e escolher a primeira que provar autorização, atender o RN e tiver API com ambiente de teste.
+
 ## 01/12/2026 · Sessão 22 · Resultados no painel
 
 **Horas:** ≈ 1,5 h (ajustar com o tempo real)
