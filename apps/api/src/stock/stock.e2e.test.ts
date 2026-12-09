@@ -561,6 +561,155 @@ describe('stock (purchase entry)', () => {
     });
   });
 
+  describe('RENAVE documents', () => {
+    const docs = {
+      crvNumber: '0123.4567.890',
+      crvSecurityCode: '98765432101',
+      sellerSignatureKind: 'electronic',
+      sellerSignedAt: '2026-11-20T14:30',
+      entryCheckKind: 'inspection',
+      entryCheckReference: 'LAUDO-0001',
+      entryCheckOn: '2026-11-21',
+    };
+
+    async function inStock(documents?: unknown) {
+      const owner = await signedUpOwner(api.baseUrl);
+      const s = await seller(owner.browser);
+      const { res, json } = await purchase(owner.browser, {
+        sellerPartyId: s.id,
+        vehicle: newVehicle(),
+        documents,
+      });
+      return { ...owner, res, entry: json };
+    }
+
+    async function putDocuments(browser: Browser, entryId: string, body: unknown) {
+      const res = await browser.request('PUT', `/stock/${entryId}/documents`, body);
+      return { res, json: (await res.json()) as StockEntryDetailResponse & ErrorBody };
+    }
+
+    it('saves them on the purchase, storing the signature time in UTC (Brazil time in and out)', async () => {
+      const { res, entry } = await inStock(docs);
+      expect(res.status).toBe(201);
+      expect(entry.acquisition!.documents).toEqual({
+        crvNumber: '01234567890',
+        crvSecurityCode: '98765432101',
+        hasCrvSecurityCode: true,
+        sellerSignatureKind: 'electronic',
+        sellerSignedAt: '2026-11-20T14:30',
+        entryCheckKind: 'inspection',
+        entryCheckReference: 'LAUDO-0001',
+        entryCheckOn: '2026-11-21',
+      });
+      const [acq] = await admin
+        .select({ signedAt: acquisitions.sellerSignedAt })
+        .from(acquisitions)
+        .where(eq(acquisitions.id, entry.acquisition!.id));
+      expect(acq!.signedAt!.toISOString()).toBe('2026-11-20T17:30:00.000Z');
+    });
+
+    it('are optional on the purchase and can be filled in later by the owner', async () => {
+      const { browser, entry } = await inStock();
+      expect(entry.acquisition!.documents).toMatchObject({
+        crvNumber: null,
+        hasCrvSecurityCode: false,
+        sellerSignatureKind: null,
+      });
+
+      const { res, json } = await putDocuments(browser, entry.id, {
+        crvNumber: '555',
+        sellerSignatureKind: 'notarized',
+        sellerSignedAt: '2026-11-19',
+        entryCheckKind: 'prior_identification',
+      });
+      expect(res.status).toBe(200);
+      expect(json.acquisition!.documents).toEqual({
+        crvNumber: '555',
+        crvSecurityCode: null,
+        hasCrvSecurityCode: false,
+        sellerSignatureKind: 'notarized',
+        sellerSignedAt: '2026-11-19',
+        entryCheckKind: 'prior_identification',
+        entryCheckReference: null,
+        entryCheckOn: null,
+      });
+
+      // Substitui tudo: campo vazio apaga.
+      const cleared = await putDocuments(browser, entry.id, {});
+      expect(cleared.json.acquisition!.documents.crvNumber).toBeNull();
+      expect(cleared.json.acquisition!.documents.sellerSignatureKind).toBeNull();
+    });
+
+    it('validates: 400 for the body, 422 for dates in the future', async () => {
+      const { browser, entry } = await inStock();
+      const bad = await putDocuments(browser, entry.id, {
+        crvNumber: 'ABC',
+        sellerSignatureKind: 'electronic',
+        sellerSignedAt: '2026-11-20',
+      });
+      expect(bad.res.status).toBe(400);
+      expect(bad.json.fields).toMatchObject({
+        crvNumber: ['Número do CRV inválido (só números)'],
+        sellerSignedAt: ['Data e hora inválidas'],
+      });
+
+      const future = await putDocuments(browser, entry.id, {
+        sellerSignatureKind: 'electronic',
+        sellerSignedAt: '2099-01-01T10:00',
+        entryCheckKind: 'inspection',
+        entryCheckOn: '2099-01-01',
+      });
+      expect(future.res.status).toBe(422);
+      expect(future.json.fields?.sellerSignedAt).toEqual(['A assinatura não pode ser no futuro']);
+
+      const onPurchase = await inStock({
+        entryCheckKind: 'inspection',
+        entryCheckOn: '2099-01-01',
+      });
+      expect(onPurchase.res.status).toBe(422);
+      expect(onPurchase.entry.fields?.['documents.entryCheckOn']).toEqual([
+        'A data não pode ser no futuro',
+      ]);
+    });
+
+    it('are frozen once the vehicle is sold (409)', async () => {
+      const { browser, entry, storeId, userId } = await inStock();
+      await withTenant(app, { storeId, userId }, (tx) =>
+        tx.update(stockEntries).set({ status: 'sold' }).where(eq(stockEntries.id, entry.id)),
+      );
+      const { res, json } = await putDocuments(browser, entry.id, { crvNumber: '1' });
+      expect(res.status).toBe(409);
+      expect(json.message).toBe('Veículo vendido: os dados do RENAVE não podem mais ser alterados');
+    });
+
+    it('a seller sees whether the security code was given, never the code, and cannot edit', async () => {
+      const owner = await inStock(docs);
+      const { browser: sellerBrowser } = await invitedSeller(api.baseUrl, owner.browser);
+      const read = (await (
+        await sellerBrowser.get(`/stock/${owner.entry.id}`)
+      ).json()) as StockEntryDetailResponse;
+      expect(read.acquisition!.documents).toMatchObject({
+        crvNumber: '01234567890',
+        crvSecurityCode: null,
+        hasCrvSecurityCode: true,
+      });
+      const list = (await (await sellerBrowser.get('/stock')).json()) as StockListResponse;
+      expect(list.items[0]!.acquisition!.documents.crvSecurityCode).toBeNull();
+
+      const edit = await putDocuments(sellerBrowser, owner.entry.id, {});
+      expect(edit.res.status).toBe(403);
+      expect(edit.json.message).toBe('Só o dono da loja pode preencher os dados do RENAVE');
+    });
+
+    it('store B cannot edit store A documents (404)', async () => {
+      const { entry } = await inStock();
+      const other = await signedUpOwner(api.baseUrl);
+      expect((await putDocuments(other.browser, entry.id, { crvNumber: '1' })).res.status).toBe(
+        404,
+      );
+    });
+  });
+
   describe('what a seller sees', () => {
     it('only the vehicle price: no purchase amount, costs, totals or margin; cannot buy or add costs', async () => {
       const owner = await signedUpOwner(api.baseUrl);

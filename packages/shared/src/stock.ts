@@ -2,6 +2,11 @@ import { z } from 'zod';
 import { isMoney, parseBrl, type Money } from './money.js';
 import { isValidNfeKey, normalizeNfeKey } from './nfe-key.js';
 import type { PartyResponse } from './parties.js';
+import {
+  EMPTY_RENAVE_DOCUMENTS,
+  renaveDocumentsInputSchema,
+  type RenaveDocumentsResponse,
+} from './renave-documents.js';
 import type { TaxRegime } from './store-fiscal.js';
 import { vehicleInputSchema, type VehicleResponse } from './vehicles.js';
 
@@ -167,6 +172,8 @@ export const stockPurchaseInputSchema = z
       .nullish()
       .transform((v) => (v ? v : null)),
     notes: optionalText(2000),
+    /** Dados do RENAVE (CRV, assinatura, vistoria): opcionais na entrada, completados depois. */
+    documents: renaveDocumentsInputSchema.nullish().transform((v) => v ?? EMPTY_RENAVE_DOCUMENTS),
   })
   .superRefine((v, ctx) => {
     if (!v.vehicleId === !v.vehicle) {
@@ -226,6 +233,8 @@ export interface AcquisitionResponse {
   presumedCreditAmount: Money | null;
   presumedCreditValidated: boolean;
   notes: string | null;
+  /** Dados do RENAVE; o código de segurança só vai para o dono. */
+  documents: RenaveDocumentsResponse;
 }
 
 export interface StatusEventResponse {

@@ -10,7 +10,7 @@ import {
 } from '@notamotors/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useForm, type Resolver } from 'react-hook-form';
+import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { api, ApiError } from '../../api/client';
 import { AppLayout } from '../../components/app-layout';
@@ -21,6 +21,7 @@ import { SelectField } from '../../components/select-field';
 import { EMPTY_VEHICLE, VehicleFields } from '../../components/vehicle-fields';
 import { todayIso } from '../../format';
 import { searchParties, searchVehicles } from './pickers';
+import { EMPTY_RENAVE_FORM, RenaveFields } from './renave-fields';
 
 type VehicleMode = 'new' | 'existing';
 
@@ -40,6 +41,7 @@ function emptyForm(): StockPurchaseFormValues {
     invoiceSeries: '',
     invoiceIssuer: '',
     notes: '',
+    documents: EMPTY_RENAVE_FORM,
   };
 }
 
@@ -82,11 +84,13 @@ export function StockPurchasePage({ me }: { me: MeResponse }) {
     setValue,
     setError,
     clearErrors,
+    control,
     formState: { errors, isSubmitting, isSubmitted },
   } = useForm<StockPurchaseFormValues, unknown, StockPurchaseInput>({
     resolver: resolverFor(mode),
     defaultValues: emptyForm(),
   });
+  const signatureKind = useWatch({ control, name: 'documents.sellerSignatureKind' });
 
   const pickSeller = (option: PickerOption | null) => {
     setSeller(option);
@@ -261,6 +265,16 @@ export function StockPurchasePage({ me }: { me: MeResponse }) {
                 error={errors.invoiceIssuer}
               />
             </div>
+
+            <h2>Documentos para o RENAVE</h2>
+            <p className="field-hint section-hint">
+              Opcional agora; pode ser completado depois, na página do veículo.
+            </p>
+            <RenaveFields
+              register={(name) => register(`documents.${name}`)}
+              errors={errors.documents}
+              signatureKind={signatureKind}
+            />
 
             <div className="field">
               <label htmlFor="purchase-notes">Observações</label>

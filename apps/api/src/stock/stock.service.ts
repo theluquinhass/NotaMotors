@@ -9,6 +9,7 @@ import {
   moneyFromDecimal,
   moneyToDecimal,
   sellerFiscalType,
+  type RenaveDocumentsInput,
   STOCK_PAGE_SIZE,
   type AcquisitionResponse,
   type PreparationCostInput,
@@ -47,6 +48,8 @@ import {
 const NOT_FOUND = 'Veículo não encontrado no estoque';
 const ALREADY_IN_STOCK = 'Este veículo já está no estoque';
 const COST_NOT_FOUND = 'Custo não encontrado';
+const COSTS_LOCKED = 'Veículo vendido: os custos não podem mais ser alterados';
+const DOCUMENTS_LOCKED = 'Veículo vendido: os dados do RENAVE não podem mais ser alterados';
 
 const sellers = alias(parties, 'seller');
 const suppliers = alias(parties, 'supplier');
@@ -67,13 +70,54 @@ async function todayInBrazil(tx: Tx): Promise<string> {
 
 const nullableMoney = (v: string | null) => (v === null ? null : moneyFromDecimal(v));
 
+/** Agora no Brasil: dia (AAAA-MM-DD) e minuto (AAAA-MM-DDTHH:MM), pelo relógio do banco. */
+async function nowInBrazil(tx: Tx): Promise<{ today: string; minute: string }> {
+  const { rows } = await tx.execute<{ today: string; minute: string }>(
+    sql`select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as today,
+      to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') as minute`,
+  );
+  return rows[0]!;
+}
+
+/** Datas dos documentos do RENAVE não podem estar no futuro. */
+async function checkDocumentDates(tx: Tx, d: RenaveDocumentsInput, prefix: string): Promise<void> {
+  if (!d.sellerSignedAt && !d.entryCheckOn) return;
+  const { today, minute } = await nowInBrazil(tx);
+  if (d.sellerSignedAt && d.sellerSignedAt > (d.sellerSignedAt.length > 10 ? minute : today)) {
+    invalid(`${prefix}sellerSignedAt`, 'A assinatura não pode ser no futuro');
+  }
+  if (d.entryCheckOn && d.entryCheckOn > today) {
+    invalid(`${prefix}entryCheckOn`, 'A data não pode ser no futuro');
+  }
+}
+
+/** Colunas dos documentos do RENAVE; a hora digitada é do Brasil, gravada em UTC. */
+function documentValues(d: RenaveDocumentsInput) {
+  return {
+    crvNumber: d.crvNumber,
+    crvSecurityCode: d.crvSecurityCode,
+    sellerSignatureKind: d.sellerSignatureKind,
+    sellerSignedAt: d.sellerSignedAt
+      ? sql`(${d.sellerSignedAt})::timestamp at time zone 'America/Sao_Paulo'`
+      : null,
+    entryCheckKind: d.entryCheckKind,
+    entryCheckReference: d.entryCheckReference,
+    entryCheckOn: d.entryCheckOn,
+  };
+}
+
 /** O vendedor vê só o valor do veículo: compra, custos e custo total ficam com o dono. */
 function forViewer<T extends StockEntryResponse>(auth: AuthContext, entry: T): T {
   if (auth.role === 'owner') return entry;
   return {
     ...entry,
     acquisition: entry.acquisition
-      ? { ...entry.acquisition, amount: null, presumedCreditAmount: null }
+      ? {
+          ...entry.acquisition,
+          amount: null,
+          presumedCreditAmount: null,
+          documents: { ...entry.acquisition.documents, crvSecurityCode: null },
+        }
       : null,
     preparationTotal: null,
     totalCost: null,
@@ -93,6 +137,9 @@ export class StockService {
         vehicle: vehicles,
         acquisition: acquisitions,
         seller: { id: sellers.id, name: sellers.name },
+        // Hora da assinatura no horário do Brasil, no mesmo formato da entrada.
+        sellerSignedLocal: sql<string | null>`to_char(${acquisitions.sellerSignedAt}
+          at time zone 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI')`,
         reservedParty: { id: reservedParties.id, name: reservedParties.name },
         // Soma calculada na leitura; NUMERIC como texto para não passar por float.
         preparationTotal: sql<string>`coalesce((
@@ -130,7 +177,7 @@ export class StockService {
   private toResponse(
     row: Awaited<ReturnType<StockService['selectEntries']>>[number],
   ): StockEntryResponse {
-    const { entry, vehicle, acquisition: a, seller, reservedParty } = row;
+    const { entry, vehicle, acquisition: a, seller, reservedParty, sellerSignedLocal } = row;
     const preparationTotal = moneyFromDecimal(row.preparationTotal);
     const acquisition: AcquisitionResponse | null =
       a && seller
@@ -148,6 +195,19 @@ export class StockService {
             presumedCreditAmount: nullableMoney(a.presumedCreditAmount),
             presumedCreditValidated: a.presumedCreditValidated,
             notes: a.notes,
+            documents: {
+              crvNumber: a.crvNumber,
+              crvSecurityCode: a.crvSecurityCode,
+              hasCrvSecurityCode: a.crvSecurityCode !== null,
+              sellerSignatureKind: a.sellerSignatureKind,
+              sellerSignedAt:
+                sellerSignedLocal && a.sellerSignatureKind === 'notarized'
+                  ? sellerSignedLocal.slice(0, 10)
+                  : sellerSignedLocal,
+              entryCheckKind: a.entryCheckKind,
+              entryCheckReference: a.entryCheckReference,
+              entryCheckOn: a.entryCheckOn,
+            },
           }
         : null;
     return {
@@ -289,6 +349,7 @@ export class StockService {
         if (input.entryDate > today) {
           invalid('entryDate', 'A data de entrada não pode ser no futuro');
         }
+        await checkDocumentDates(tx, input.documents, 'documents.');
 
         const [seller] = await tx
           .select()
@@ -341,6 +402,7 @@ export class StockService {
           invoiceSeries: input.invoiceSeries,
           invoiceIssuer: input.invoiceIssuer,
           notes: input.notes,
+          ...documentValues(input.documents),
           createdBy: auth.userId,
         });
 
@@ -452,10 +514,15 @@ export class StockService {
   }
 
   /**
-   * Trava a entrada (FOR UPDATE) e confere que ainda pode receber custos: a venda vai usar
-   * o custo total na margem, então depois de vendida os custos ficam fixos.
+   * Trava a entrada (FOR UPDATE) e confere que ainda não foi vendida. Custos: a venda usa o
+   * custo total na margem. Documentos do RENAVE: a venda é registrada com eles.
    */
-  private async lockEntryForCosts(tx: Tx, auth: AuthContext, entryId: string): Promise<void> {
+  private async lockUnsoldEntry(
+    tx: Tx,
+    auth: AuthContext,
+    entryId: string,
+    soldMessage: string,
+  ): Promise<void> {
     const [entry] = await tx
       .select({ status: stockEntries.status })
       .from(stockEntries)
@@ -464,7 +531,7 @@ export class StockService {
       .limit(1);
     if (!entry) throw new NotFoundException(NOT_FOUND);
     if (entry.status === 'sold') {
-      throw new ConflictException('Veículo vendido: os custos não podem mais ser alterados');
+      throw new ConflictException(soldMessage);
     }
   }
 
@@ -502,7 +569,7 @@ export class StockService {
     requireOwner(auth, 'lançar custos de preparação');
     if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
     return withTenant(this.db, auth, async (tx) => {
-      await this.lockEntryForCosts(tx, auth, entryId);
+      await this.lockUnsoldEntry(tx, auth, entryId, COSTS_LOCKED);
       await this.checkCostInput(tx, auth, input);
       await tx.insert(preparationCosts).values({
         ...this.costValues(input),
@@ -524,7 +591,7 @@ export class StockService {
     if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
     if (!isUuid(costId)) throw new NotFoundException(COST_NOT_FOUND);
     return withTenant(this.db, auth, async (tx) => {
-      await this.lockEntryForCosts(tx, auth, entryId);
+      await this.lockUnsoldEntry(tx, auth, entryId, COSTS_LOCKED);
       await this.checkCostInput(tx, auth, input);
       const [updated] = await tx
         .update(preparationCosts)
@@ -545,12 +612,33 @@ export class StockService {
     if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
     if (!isUuid(costId)) throw new NotFoundException(COST_NOT_FOUND);
     return withTenant(this.db, auth, async (tx) => {
-      await this.lockEntryForCosts(tx, auth, entryId);
+      await this.lockUnsoldEntry(tx, auth, entryId, COSTS_LOCKED);
       const [deleted] = await tx
         .delete(preparationCosts)
         .where(this.costWhere(auth, entryId, costId))
         .returning({ id: preparationCosts.id });
       if (!deleted) throw new NotFoundException(COST_NOT_FOUND);
+      return this.loadDetail(tx, auth, entryId);
+    });
+  }
+
+  /** Documentos do RENAVE da compra (ou troca) desta entrada. Substitui todos de uma vez. */
+  updateDocuments(
+    auth: AuthContext,
+    entryId: string,
+    input: RenaveDocumentsInput,
+  ): Promise<StockEntryDetailResponse> {
+    requireOwner(auth, 'preencher os dados do RENAVE');
+    if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
+    return withTenant(this.db, auth, async (tx) => {
+      await this.lockUnsoldEntry(tx, auth, entryId, DOCUMENTS_LOCKED);
+      await checkDocumentDates(tx, input, '');
+      const [updated] = await tx
+        .update(acquisitions)
+        .set(documentValues(input))
+        .where(and(eq(acquisitions.storeId, auth.storeId), eq(acquisitions.stockEntryId, entryId)))
+        .returning({ id: acquisitions.id });
+      if (!updated) throw new NotFoundException(NOT_FOUND);
       return this.loadDetail(tx, auth, entryId);
     });
   }

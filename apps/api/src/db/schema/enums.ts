@@ -47,6 +47,12 @@ export const sellerFiscalType = pgEnum('seller_fiscal_type', [
 /** Quem emitiu a nota de entrada. */
 export const invoiceIssuer = pgEnum('invoice_issuer', ['store', 'seller']);
 
+/** RENAVE: como o vendedor assinou a transferência (Res. Contran 1.026/2026, art. 15, VIII). */
+export const sellerSignatureKind = pgEnum('seller_signature_kind', ['electronic', 'notarized']);
+
+/** RENAVE: identificação prévia ou vistoria de entrada (art. 15, II e parágrafo único). */
+export const entryCheckKind = pgEnum('entry_check_kind', ['prior_identification', 'inspection']);
+
 /** Categoria do custo de preparação (só organização e relatório, sem efeito fiscal). */
 export const preparationCostCategory = pgEnum('preparation_cost_category', [
   'mechanical',

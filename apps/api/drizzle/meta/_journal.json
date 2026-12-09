@@ -78,6 +78,13 @@
       "when": 1796148123744,
       "tag": "0010_invoice_issuances",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796835497770,
+      "tag": "0011_renave_documents",
+      "breakpoints": true
     }
   ]
 }

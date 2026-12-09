@@ -1,5 +1,37 @@
 # Progresso
 
+## 09/12/2026 · Sessão 24 · Dados do RENAVE no estoque
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+**Bloco:** Estoque (preparação para a integração com o RENAVE, depois da versão 1)
+
+**Feito**
+
+- Migração `0011_renave_documents`: colunas novas em `acquisitions`, todas opcionais, com checks no banco:
+  - número do CRV e código de segurança (só dígitos, até 20);
+  - forma e data/hora da assinatura do vendedor (`electronic` | `notarized`; hora do Brasil gravada em UTC);
+  - identificação prévia ou vistoria, com protocolo e data.
+- `packages/shared/src/renave-documents.ts`: schema (idempotente entre front e API) e `renaveChecklist` (o que falta para os arts. 15 e 18), calculado na leitura.
+- API:
+  - `documents` opcional na entrada por compra;
+  - `PUT /api/stock/:id/documents` só do dono, bloqueado depois da venda (409);
+  - datas no futuro → 422;
+  - o vendedor não recebe o código de segurança, só `hasCrvSecurityCode`.
+- Telas:
+  - seção "Documentos para o RENAVE" na entrada por compra;
+  - bloco "Dados para o RENAVE" no detalhe do estoque, com lista do que falta, código mascarado com "Mostrar" e formulário de edição.
+- Testes: schema, API (6 casos, incluindo isolamento entre lojas e vendedor) e telas (6 casos). Conferido na conta de teste pela API: o dono vê o código e o vendedor não. Não deu para conferir no navegador (o navegador de testes estava em uso por outra sessão).
+
+**Decisões**
+
+- O código de segurança fica protegido por papel, sem log e com RLS; a criptografia entra junto com a do certificado A1 (uma gestão de chaves só).
+- O tamanho do CRV e do código não é fixado: falta fonte oficial (conferir no manual da integradora).
+
+**Próximo passo**
+
+Conferir as telas no navegador. Depois: despesas fixas (lucro líquido) ou publicação.
+
 ## 01/12/2026 · Sessão 23 · Pesquisa RENAVE
 
 **Horas:** ≈ 0,5 h (ajustar com o tempo real)

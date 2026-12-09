@@ -919,6 +919,19 @@ input[type='checkbox'] {
   color: var(--danger);
 }
 
+/* Valor com uma ação ao lado (ex.: código mascarado + "Mostrar"). */
+.inline-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
 /* ==========================================================================
    Cartões, avisos e seções
    ========================================================================== */

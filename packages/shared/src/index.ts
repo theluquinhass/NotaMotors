@@ -12,6 +12,7 @@ export * from './renavam.js';
 export * from './vehicles.js';
 export * from './money.js';
 export * from './nfe-key.js';
+export * from './renave-documents.js';
 export * from './stock.js';
 export * from './sales.js';
 export * from './team.js';

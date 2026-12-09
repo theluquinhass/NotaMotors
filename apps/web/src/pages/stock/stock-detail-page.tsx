@@ -18,6 +18,7 @@ import { AppLayout } from '../../components/app-layout';
 import { formatDate, formatDateTime, formatKm, formatNfeKey } from '../../format';
 import { vehicleTitle } from '../vehicles/vehicle-labels';
 import { CostsSection } from './costs-section';
+import { RenaveSection } from './renave-section';
 import { ReserveForm } from './reserve-form';
 import { StatusBadge } from './status-badge';
 
@@ -200,6 +201,8 @@ export function StockDetailPage({ me }: { me: MeResponse }) {
               {e.acquisition.notes ? <p>{e.acquisition.notes}</p> : null}
             </section>
           ) : null}
+
+          <RenaveSection entry={e} canEdit={me.role === 'owner'} onSaved={saved} />
 
           {/* Custos, custo total e margem: só o dono vê (o servidor nem envia ao vendedor). */}
           {me.role === 'owner' ? <CostsSection entry={e} onSaved={saved} /> : null}

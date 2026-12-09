@@ -18,9 +18,11 @@ import {
 import { id, timestamps } from './columns.js';
 import {
   acquisitionKind,
+  entryCheckKind,
   invoiceIssuer,
   preparationCostCategory,
   sellerFiscalType,
+  sellerSignatureKind,
   stockStatus,
 } from './enums.js';
 import { parties } from './parties.js';
@@ -103,6 +105,16 @@ export const acquisitions = pgTable(
     presumedCreditAmount: money('presumed_credit_amount'),
     presumedCreditValidated: boolean('presumed_credit_validated').notNull().default(false),
     notes: text('notes'),
+    // RENAVE (docs/renave.md): documento recebido na compra, usado no registro da venda.
+    // O código de segurança libera a transferência: só o dono vê, nunca vai para log.
+    crvNumber: text('crv_number'),
+    crvSecurityCode: text('crv_security_code'),
+    sellerSignatureKind: sellerSignatureKind('seller_signature_kind'),
+    // Firma reconhecida guarda só o dia (meia-noite no horário do Brasil).
+    sellerSignedAt: timestamp('seller_signed_at', { withTimezone: true }),
+    entryCheckKind: entryCheckKind('entry_check_kind'),
+    entryCheckReference: text('entry_check_reference'),
+    entryCheckOn: date('entry_check_on'),
     createdBy: uuid('created_by').references(() => users.id),
     ...timestamps,
   },
@@ -128,6 +140,18 @@ export const acquisitions = pgTable(
       'acquisitions_presumed_credit_ck',
       sql`${t.presumedCreditAmount} is null or ${t.presumedCreditAmount} >= 0`,
     ),
+    check('acquisitions_crv_number_ck', sql`${t.crvNumber} ~ '^[0-9]{1,20}$'`),
+    check('acquisitions_crv_security_code_ck', sql`${t.crvSecurityCode} ~ '^[0-9]{1,20}$'`),
+    check(
+      'acquisitions_seller_signature_ck',
+      sql`(${t.sellerSignatureKind} is null) = (${t.sellerSignedAt} is null)`,
+    ),
+    check(
+      'acquisitions_entry_check_ck',
+      sql`${t.entryCheckKind} is not null
+        or (${t.entryCheckReference} is null and ${t.entryCheckOn} is null)`,
+    ),
+    check('acquisitions_entry_check_reference_ck', sql`length(${t.entryCheckReference}) <= 60`),
   ],
 );
 

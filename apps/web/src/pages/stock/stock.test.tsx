@@ -1,5 +1,6 @@
 import type {
   PartyListResponse,
+  RenaveDocumentsResponse,
   StockEntryDetailResponse,
   StockListResponse,
   VehicleListResponse,
@@ -17,6 +18,17 @@ const ENTRY_ID = '01a21cdf-0000-7000-8000-000000000021';
 const SELLER_ID = '01a21cdf-0000-7000-8000-000000000001';
 const BUYER_ID = '01a21cdf-0000-7000-8000-000000000002';
 const VEHICLE_ID = '01a21cdf-0000-7000-8000-000000000011';
+
+const NO_DOCUMENTS: RenaveDocumentsResponse = {
+  crvNumber: null,
+  crvSecurityCode: null,
+  hasCrvSecurityCode: false,
+  sellerSignatureKind: null,
+  sellerSignedAt: null,
+  entryCheckKind: null,
+  entryCheckReference: null,
+  entryCheckOn: null,
+};
 
 // Dados fictícios.
 function entry(overrides: Partial<StockEntryDetailResponse> = {}): StockEntryDetailResponse {
@@ -59,6 +71,7 @@ function entry(overrides: Partial<StockEntryDetailResponse> = {}): StockEntryDet
       presumedCreditAmount: null,
       presumedCreditValidated: false,
       notes: null,
+      documents: NO_DOCUMENTS,
     },
     events: [
       {
@@ -206,6 +219,7 @@ describe('purchase entry', () => {
     fill('Valor da compra (R$)', '45.000,50');
     fill('Preço anunciado (R$)', '52.900');
     fill('Quilometragem na entrada', '52000');
+    fill('Número do CRV', '123.456');
     fireEvent.click(screen.getByRole('button', { name: 'Dar entrada' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/app/estoque/${ENTRY_ID}`));
@@ -222,6 +236,7 @@ describe('purchase entry', () => {
       entryKm: 52000,
       acquiredOn: '2026-11-20',
       entryDate: '2026-11-21',
+      documents: { crvNumber: '123456', sellerSignatureKind: null },
     });
   });
 
@@ -492,6 +507,109 @@ describe('preparation costs', () => {
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Adicionar custo' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Editar|Excluir/ })).toBeNull();
+  });
+});
+
+describe('RENAVE documents', () => {
+  const DOCS: RenaveDocumentsResponse = {
+    crvNumber: '01234567890',
+    crvSecurityCode: '98765432101',
+    hasCrvSecurityCode: true,
+    sellerSignatureKind: 'electronic',
+    sellerSignedAt: '2026-11-20T14:30',
+    entryCheckKind: 'inspection',
+    entryCheckReference: 'LAUDO-0001',
+    entryCheckOn: '2026-11-21',
+  };
+  const withDocs = (documents: RenaveDocumentsResponse) =>
+    entry({ acquisition: { ...entry().acquisition!, documents } });
+
+  it('lists what is missing for the RENAVE', async () => {
+    mockApi({ ...ME, [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() } });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    expect(await screen.findByRole('heading', { name: 'Dados para o RENAVE' })).toBeTruthy();
+    // A nota de entrada já está completa no exemplo; faltam os outros 4.
+    expect(screen.getByText('Faltam 4 itens para o registro no RENAVE.')).toBeTruthy();
+    const items = screen.getByRole('list', { name: 'Itens do RENAVE' });
+    expect(items.textContent).toContain('Feito:Nota de entrada (chave e número)');
+    expect(items.textContent).toContain('Falta:Número do CRV');
+  });
+
+  it('masks the security code until the owner asks to see it', async () => {
+    mockApi({ ...ME, [`GET /stock/${ENTRY_ID}`]: { status: 200, body: withDocs(DOCS) } });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    expect(await screen.findByText('Tudo pronto para o registro no RENAVE.')).toBeTruthy();
+    expect(screen.getByText('Assinatura eletrônica, 20/11/2026 14:30')).toBeTruthy();
+    expect(screen.getByText('Vistoria, LAUDO-0001, 21/11/2026')).toBeTruthy();
+    expect(screen.queryByText('98765432101')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+    expect(screen.getByText('98765432101')).toBeTruthy();
+  });
+
+  it('fills in the documents and sends only digits', async () => {
+    const calls = mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() },
+      [`PUT /stock/${ENTRY_ID}/documents`]: { status: 200, body: withDocs(DOCS) },
+      'GET /stock?status=open&q=&page=1': { status: 200, body: list([]) },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Preencher dados' }));
+    fill('Número do CRV', '0123.4567.890');
+    fill('Código de segurança do CRV', '98765432101');
+    fill('Como o vendedor assinou', 'electronic');
+    fill('Data e hora da assinatura', '2026-11-20T14:30');
+    fill('Conferência na entrada', 'inspection');
+    fill('Protocolo ou nº do laudo', 'LAUDO-0001');
+    fill('Data da conferência', '2026-11-21');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar dados' }));
+
+    expect(await screen.findByText('Tudo pronto para o registro no RENAVE.')).toBeTruthy();
+    expect(calls.find((c) => c.key === `PUT /stock/${ENTRY_ID}/documents`)?.body).toEqual({
+      crvNumber: '01234567890',
+      crvSecurityCode: '98765432101',
+      sellerSignatureKind: 'electronic',
+      sellerSignedAt: '2026-11-20T14:30',
+      entryCheckKind: 'inspection',
+      entryCheckReference: 'LAUDO-0001',
+      entryCheckOn: '2026-11-21',
+    });
+  });
+
+  it('validates before calling the API', async () => {
+    const calls = mockApi({ ...ME, [`GET /stock/${ENTRY_ID}`]: { status: 200, body: entry() } });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Preencher dados' }));
+    fill('Número do CRV', 'ABC');
+    fill('Como o vendedor assinou', 'notarized');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar dados' }));
+    expect(await screen.findByText('Número do CRV inválido (só números)')).toBeTruthy();
+    expect(screen.getByText('Informe a data do reconhecimento de firma')).toBeTruthy();
+    expect(calls.some((c) => c.key.startsWith('PUT'))).toBe(false);
+  });
+
+  it('can no longer be edited once the vehicle is sold', async () => {
+    mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: { ...entry(), status: 'sold' } },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    expect(await screen.findByRole('heading', { name: 'Dados para o RENAVE' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Preencher dados' })).toBeNull();
+  });
+
+  it('a seller sees the checklist but not the code, and cannot edit', async () => {
+    mockApi({
+      'GET /auth/me': { status: 200, body: { ...fakeMe(), role: 'seller' } },
+      [`GET /stock/${ENTRY_ID}`]: {
+        status: 200,
+        body: withDocs({ ...DOCS, crvSecurityCode: null }),
+      },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    expect(await screen.findByText('Informado (só o dono vê)')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mostrar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /dados/ })).toBeNull();
   });
 });
 
