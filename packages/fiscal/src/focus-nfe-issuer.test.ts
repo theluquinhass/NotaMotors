@@ -300,7 +300,11 @@ describe('FocusNfeIssuer (homologação)', () => {
       status: 'authorized',
       number: '1',
     });
-    expect(issuer.parseWebhook({ ref: 'nm-1', status: 'cancelado' })).toBeNull();
+    expect(issuer.parseWebhook({ ...AUTHORIZED.body, status: 'cancelado' })).toMatchObject({
+      status: 'cancelled',
+      accessKey: '24261212345678000195550010000000011000000014',
+    });
+    expect(issuer.parseWebhook({ ref: 'nm-1', status: 'outra_coisa' })).toBeNull();
     expect(issuer.parseWebhook({ status: 'autorizado' })).toBeNull();
     expect(issuer.parseWebhook('lixo')).toBeNull();
   });
@@ -311,5 +315,86 @@ describe('FocusNfeIssuer (homologação)', () => {
 
   it('requires a token', () => {
     expect(() => new FocusNfeIssuer({ token: '' })).toThrow('Token da Focus NFe');
+  });
+
+  describe('cancel', () => {
+    const REASON = 'Venda desfeita a pedido do comprador';
+    const cancel = (issuer: FocusNfeIssuer, reason = REASON) =>
+      issuer.cancel({ reference: 'nm-1', environment: 'homologation', reason });
+
+    it('sends DELETE /nfe/{ref} with the justification and reads "cancelado"', async () => {
+      const { issuer, calls } = fakeFocus({
+        status: 200,
+        body: {
+          status: 'cancelado',
+          status_sefaz: '135',
+          mensagem_sefaz: 'Evento registrado e vinculado a NF-e',
+        },
+      });
+      expect(await cancel(issuer)).toEqual({
+        reference: 'nm-1',
+        status: 'cancelled',
+        sefazCode: '135',
+        sefazMessage: 'Evento registrado e vinculado a NF-e',
+      });
+      expect(calls).toEqual([
+        expect.objectContaining({
+          method: 'DELETE',
+          url: `${BASE}/nfe/nm-1`,
+          body: { justificativa: REASON },
+        }),
+      ]);
+    });
+
+    it('SEFAZ refusal ("erro_cancelamento") and Focus refusal (422) are rejections', async () => {
+      const refused = fakeFocus({
+        status: 200,
+        body: {
+          status: 'erro_cancelamento',
+          status_sefaz: '501',
+          mensagem_sefaz: 'Prazo fictício',
+        },
+      }).issuer;
+      expect(await cancel(refused)).toMatchObject({ status: 'rejected', sefazCode: '501' });
+
+      const notAuthorized = fakeFocus({
+        status: 422,
+        body: { codigo: 'nfe_nao_autorizada', mensagem: 'Nota fiscal não autorizada.' },
+      }).issuer;
+      expect(await cancel(notAuthorized)).toMatchObject({
+        status: 'rejected',
+        sefazCode: 'nfe_nao_autorizada',
+        sefazMessage: 'Nota fiscal não autorizada.',
+      });
+    });
+
+    it('checks the justification length (15 to 255) before calling Focus', async () => {
+      const { issuer, calls } = fakeFocus();
+      await expect(cancel(issuer, 'curta demais')).rejects.toThrow('de 15 a 255');
+      await expect(cancel(issuer, 'x'.repeat(256))).rejects.toThrow('de 15 a 255');
+      expect(calls).toEqual([]);
+    });
+
+    it('server error throws; production is refused', async () => {
+      await expect(cancel(fakeFocus({ status: 503 }).issuer)).rejects.toBeInstanceOf(
+        FocusNfeUnexpectedError,
+      );
+      const { issuer, calls } = fakeFocus();
+      await expect(
+        issuer.cancel({ reference: 'nm-1', environment: 'production', reason: REASON }),
+      ).rejects.toThrow('homologação');
+      expect(calls).toEqual([]);
+    });
+
+    it('the status query reports a cancelled note with its key', async () => {
+      const { issuer } = fakeFocus({
+        status: 200,
+        body: { ...AUTHORIZED.body, status: 'cancelado' },
+      });
+      expect(await issuer.getStatus('nm-1', 'homologation')).toMatchObject({
+        status: 'cancelled',
+        number: '1',
+      });
+    });
   });
 });

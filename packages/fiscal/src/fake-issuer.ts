@@ -1,4 +1,5 @@
 import type {
+  CancellationResult,
   FiscalEnvironment,
   FiscalIssuer,
   IssuanceResult,
@@ -6,7 +7,7 @@ import type {
   SaleInvoiceDraft,
 } from './issuer.js';
 
-type Outcome = Exclude<IssuerStatus, 'failed'> | 'network_error';
+type Outcome = Exclude<IssuerStatus, 'failed' | 'cancelled'> | 'network_error';
 
 /**
  * Emissor falso para os testes: simula a SEFAZ sem rede nem certificado.
@@ -46,6 +47,55 @@ export class FakeFiscalIssuer implements FiscalIssuer {
 
   async getStatus(reference: string): Promise<IssuanceResult | null> {
     return this.notes.get(reference) ?? null;
+  }
+
+  /** O que a "SEFAZ" responde ao próximo cancelamento. */
+  private cancelOutcome: 'cancelled' | 'rejected' | 'network_error' = 'cancelled';
+  cancelCalls = 0;
+
+  willCancel(outcome: 'cancelled' | 'rejected' | 'network_error'): void {
+    this.cancelOutcome = outcome;
+  }
+
+  async cancel(input: {
+    reference: string;
+    environment: FiscalEnvironment;
+    reason: string;
+  }): Promise<CancellationResult> {
+    if (input.environment !== 'homologation') {
+      throw new Error('Emissor falso só aceita homologação');
+    }
+    const note = this.notes.get(input.reference);
+    if (this.cancelOutcome === 'network_error') {
+      // Simula a SEFAZ cancelando, mas a resposta se perdendo no caminho.
+      if (note?.status === 'authorized')
+        this.notes.set(input.reference, { ...note, status: 'cancelled' });
+      throw new Error('Falha de rede simulada');
+    }
+    this.cancelCalls += 1;
+    if (note?.status === 'cancelled') {
+      return {
+        reference: input.reference,
+        status: 'cancelled',
+        sefazCode: '135',
+        sefazMessage: 'Já cancelada (simulado)',
+      };
+    }
+    if (note?.status !== 'authorized' || this.cancelOutcome === 'rejected') {
+      return {
+        reference: input.reference,
+        status: 'rejected',
+        sefazCode: '999',
+        sefazMessage: 'Cancelamento recusado (simulado)',
+      };
+    }
+    this.notes.set(input.reference, { ...note, status: 'cancelled' });
+    return {
+      reference: input.reference,
+      status: 'cancelled',
+      sefazCode: '135',
+      sefazMessage: 'Evento registrado e vinculado a NF-e (simulado)',
+    };
   }
 
   /** O "webhook" do falso é o próprio resultado. */

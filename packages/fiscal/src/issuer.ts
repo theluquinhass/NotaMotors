@@ -8,8 +8,11 @@ export type FiscalEnvironment = 'homologation' | 'production';
 
 export type FiscalProvider = 'fake' | 'focus_nfe';
 
-/** Situação devolvida pelo provedor. `processing`: a SEFAZ ainda não respondeu. */
-export type IssuerStatus = 'processing' | 'authorized' | 'rejected' | 'failed';
+/**
+ * Situação devolvida pelo provedor. `processing`: a SEFAZ ainda não respondeu.
+ * `cancelled`: nota autorizada e depois cancelada (só aparece na consulta).
+ */
+export type IssuerStatus = 'processing' | 'authorized' | 'rejected' | 'failed' | 'cancelled';
 
 export interface IssuanceResult {
   /** A nossa referência, enviada ao provedor (uma por pedido de nota). */
@@ -94,6 +97,19 @@ export interface SaleInvoiceDraft {
   codes: FiscalCodes;
 }
 
+/** Resposta do pedido de cancelamento (síncrono na SEFAZ). */
+export interface CancellationResult {
+  reference: string;
+  /** `rejected`: a SEFAZ recusou (ex.: fora do prazo); a nota continua autorizada. */
+  status: 'cancelled' | 'rejected';
+  sefazCode: string | null;
+  sefazMessage: string | null;
+}
+
+/** Justificativa do cancelamento: 15 a 255 caracteres (leiaute do evento, campo xJust). */
+export const CANCEL_REASON_MIN = 15;
+export const CANCEL_REASON_MAX = 255;
+
 export interface FiscalIssuer {
   readonly provider: FiscalProvider;
   /**
@@ -107,6 +123,16 @@ export interface FiscalIssuer {
   }): Promise<IssuanceResult>;
   /** Situação atual pela nossa referência; null se o provedor não conhece. */
   getStatus(reference: string, environment: FiscalEnvironment): Promise<IssuanceResult | null>;
+  /**
+   * Cancela uma nota autorizada. Erro de rede ou resposta desconhecida lança exceção: quem
+   * chama consulta a nota (`getStatus`) para saber se o cancelamento passou.
+   */
+  cancel(input: {
+    reference: string;
+    environment: FiscalEnvironment;
+    reason: string;
+  }): Promise<CancellationResult>;
+
   /** Lê o aviso (webhook) do provedor; null se não for de nota de venda. */
   parseWebhook(payload: unknown): IssuanceResult | null;
 }

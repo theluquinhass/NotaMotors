@@ -4,10 +4,12 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { moneyFromDecimal, type SaleIssuanceResponse } from '@notamotors/shared';
 import {
+  type CancellationResult,
   type IssuanceResult,
   type FiscalIssuer,
   type FiscalRules,
@@ -56,6 +58,10 @@ function toView(row: IssuanceRow): IssuanceView {
     sefazMessage: row.sefazMessage,
     requestedAt: row.requestedAt.toISOString(),
     authorizedAt: row.authorizedAt?.toISOString() ?? null,
+    cancelledAt: row.cancelledAt?.toISOString() ?? null,
+    cancelReason: row.cancelReason,
+    cancelSefazCode: row.cancelSefazCode,
+    cancelSefazMessage: row.cancelSefazMessage,
   };
 }
 
@@ -155,7 +161,115 @@ export class InvoiceIssuanceService {
     if (!storeId) return null;
     const result = await this.issuer.getStatus(reference, ENVIRONMENT);
     if (!result) return null;
+    if (result.status === 'cancelled') {
+      // Cancelada fora daqui (ex.: no painel da Focus): registra sem motivo conhecido.
+      return toView(
+        await this.markCancelled(storeId, reference, 'Cancelada fora do NotaMotors', null),
+      );
+    }
     return toView(await this.apply(storeId, result));
+  }
+
+  /**
+   * Cancela a NF-e autorizada da venda (só o dono, conferido na rota). O prazo é da SEFAZ:
+   * a recusa dela fica gravada e a nota continua autorizada. Sem resposta do provedor, consulta
+   * a nota antes de concluir qualquer coisa.
+   */
+  async cancel(auth: AuthContext, saleId: string, reason: string): Promise<IssuanceView> {
+    if (!isUuid(saleId)) throw new NotFoundException('Venda não encontrada');
+    const authorized = await withTenant(this.db, auth, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(invoiceIssuances)
+        .where(
+          and(
+            eq(invoiceIssuances.storeId, auth.storeId),
+            eq(invoiceIssuances.saleId, saleId),
+            eq(invoiceIssuances.status, 'authorized'),
+          ),
+        )
+        .limit(1);
+      return row;
+    });
+    if (!authorized) {
+      throw new ConflictException('Esta venda não tem nota autorizada para cancelar');
+    }
+
+    let result: CancellationResult;
+    try {
+      result = await this.issuer.cancel({
+        reference: authorized.reference,
+        environment: ENVIRONMENT,
+        reason,
+      });
+    } catch {
+      // Sem resposta: a SEFAZ pode ter cancelado. Vale o que a consulta disser.
+      const current = await this.issuer
+        .getStatus(authorized.reference, ENVIRONMENT)
+        .catch(() => null);
+      if (current?.status === 'cancelled') {
+        return toView(await this.markCancelled(auth.storeId, authorized.reference, reason, null));
+      }
+      throw new ServiceUnavailableException(
+        'O provedor da nota não respondeu. Confira a situação e tente de novo em instantes',
+      );
+    }
+
+    if (result.status === 'cancelled') {
+      return toView(await this.markCancelled(auth.storeId, authorized.reference, reason, result));
+    }
+    // Recusado: a nota continua autorizada; a resposta da SEFAZ fica registrada.
+    return withTenant(this.db, auth, async (tx) => {
+      const [row] = await tx
+        .update(invoiceIssuances)
+        .set({ cancelSefazCode: result.sefazCode, cancelSefazMessage: result.sefazMessage })
+        .where(
+          and(
+            eq(invoiceIssuances.storeId, auth.storeId),
+            eq(invoiceIssuances.reference, authorized.reference),
+          ),
+        )
+        .returning();
+      return toView(row!);
+    });
+  }
+
+  /** Grava o cancelamento; só uma nota autorizada muda (repetido, não muda nada). */
+  private markCancelled(
+    storeId: string,
+    reference: string,
+    reason: string,
+    result: CancellationResult | null,
+  ): Promise<IssuanceRow> {
+    return withTenant(this.db, { storeId }, async (tx) => {
+      const [updated] = await tx
+        .update(invoiceIssuances)
+        .set({
+          status: 'cancelled',
+          cancelledAt: sql`now()`,
+          cancelReason: reason,
+          cancelSefazCode: result?.sefazCode ?? null,
+          cancelSefazMessage: result?.sefazMessage ?? null,
+        })
+        .where(
+          and(
+            eq(invoiceIssuances.storeId, storeId),
+            eq(invoiceIssuances.reference, reference),
+            eq(invoiceIssuances.status, 'authorized'),
+          ),
+        )
+        .returning();
+      if (updated) return updated;
+      const [current] = await tx
+        .select()
+        .from(invoiceIssuances)
+        .where(
+          and(eq(invoiceIssuances.storeId, storeId), eq(invoiceIssuances.reference, reference)),
+        )
+        .limit(1);
+      if (!current) throw new NotFoundException('Pedido de nota não encontrado');
+      return current;
+    });
   }
 
   private active(tx: Tx, auth: AuthContext, saleId: string) {

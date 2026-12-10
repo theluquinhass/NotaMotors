@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** Situação do pedido de NF-e de uma venda (enum `issuance_status` no banco). */
 export type IssuanceStatus =
   'requested' | 'processing' | 'authorized' | 'rejected' | 'failed' | 'cancelled';
@@ -30,4 +32,20 @@ export interface SaleIssuanceResponse {
   /** ISO 8601 (UTC) */
   requestedAt: string;
   authorizedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  /** Resposta da SEFAZ ao último pedido de cancelamento (aceito ou recusado). */
+  cancelSefazCode: string | null;
+  cancelSefazMessage: string | null;
 }
+
+/** Justificativa do cancelamento da NF-e: 15 a 255 caracteres (campo xJust do evento). */
+export const issuanceCancelInputSchema = z.object({
+  reason: z
+    .string({ error: 'Informe a justificativa do cancelamento' })
+    .trim()
+    .min(15, { error: 'A justificativa precisa ter pelo menos 15 caracteres' })
+    .max(255, { error: 'A justificativa pode ter no máximo 255 caracteres' }),
+});
+
+export type IssuanceCancelInput = z.infer<typeof issuanceCancelInputSchema>;

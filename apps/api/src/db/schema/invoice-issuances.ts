@@ -40,6 +40,11 @@ export const invoiceIssuances = pgTable(
     sefazMessage: text('sefaz_message'),
     requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
     authorizedAt: timestamp('authorized_at', { withTimezone: true }),
+    // Cancelamento (evento na SEFAZ): a nota continua com chave, número e série.
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelReason: text('cancel_reason'),
+    cancelSefazCode: text('cancel_sefaz_code'),
+    cancelSefazMessage: text('cancel_sefaz_message'),
     createdBy: uuid('created_by').references(() => users.id),
     ...timestamps,
   },
@@ -54,9 +59,14 @@ export const invoiceIssuances = pgTable(
       .where(sql`${t.status} in ('requested', 'processing', 'authorized')`),
     index('invoice_issuances_store_sale_idx').on(t.storeId, t.saleId, t.requestedAt),
     check('invoice_issuances_access_key_ck', sql`${t.accessKey} ~ '^[0-9]{44}$'`),
+    // Autorizada ou cancelada (depois de autorizada): tem chave e data de autorização.
     check(
       'invoice_issuances_authorized_ck',
-      sql`(${t.status} = 'authorized') = (${t.accessKey} is not null and ${t.authorizedAt} is not null)`,
+      sql`(${t.status} in ('authorized', 'cancelled')) = (${t.accessKey} is not null and ${t.authorizedAt} is not null)`,
+    ),
+    check(
+      'invoice_issuances_cancelled_ck',
+      sql`(${t.status} = 'cancelled') = (${t.cancelledAt} is not null and ${t.cancelReason} is not null)`,
     ),
   ],
 );

@@ -87,6 +87,32 @@ describe('FakeFiscalIssuer', () => {
   });
 });
 
+describe('FakeFiscalIssuer cancel', () => {
+  const reason = 'Venda desfeita a pedido do comprador';
+
+  it('cancels an authorized note once; refuses what is not authorized', async () => {
+    const issuer = new FakeFiscalIssuer();
+    await issuer.issue({ reference: 'r1', environment: 'homologation', invoice });
+    expect(
+      (await issuer.cancel({ reference: 'r1', environment: 'homologation', reason })).status,
+    ).toBe('cancelled');
+    expect((await issuer.getStatus('r1'))?.status).toBe('cancelled');
+    expect(
+      (await issuer.cancel({ reference: 'nada', environment: 'homologation', reason })).status,
+    ).toBe('rejected');
+  });
+
+  it('can lose the answer after cancelling (network), like a real provider', async () => {
+    const issuer = new FakeFiscalIssuer();
+    await issuer.issue({ reference: 'r1', environment: 'homologation', invoice });
+    issuer.willCancel('network_error');
+    await expect(
+      issuer.cancel({ reference: 'r1', environment: 'homologation', reason }),
+    ).rejects.toThrow('Falha de rede simulada');
+    expect((await issuer.getStatus('r1'))?.status).toBe('cancelled');
+  });
+});
+
 describe('PendingFiscalRules', () => {
   it('never returns codes until an accountant validates the rules', () => {
     const rules: FiscalRules = new PendingFiscalRules();

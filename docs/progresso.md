@@ -1,5 +1,40 @@
 # Progresso
 
+## 10/12/2026 · Sessão 38 · Cancelamento da NF-e
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Bloco:** NF-e (marco 2, antecipado a pedido). Aprovado na sessão: colunas do cancelamento em `invoice_issuances`.
+
+**Feito**
+
+- Migração `0015_invoice_cancellation`:
+  - colunas `cancelled_at`, `cancel_reason`, `cancel_sefaz_code` e `cancel_sefaz_message`;
+  - a nota cancelada mantém chave e data de autorização (check);
+  - a situação "cancelada" exige data e motivo (check).
+- `packages/fiscal`:
+  - `cancel` na interface do emissor, no emissor falso e na Focus (`DELETE /v2/nfe/{ref}` com `justificativa`);
+  - a consulta e o webhook passam a reconhecer `cancelado`.
+- `POST /api/sales/:id/issuance/cancel`, só o dono:
+  - justificativa de 15 a 255 caracteres;
+  - recusa da SEFAZ fica gravada e a nota continua autorizada;
+  - resposta perdida: a API consulta a nota antes de concluir; provedor fora do ar: 503;
+  - cancelamento feito fora, avisado pelo webhook, também é registrado.
+- O prazo de cancelamento não está no código (CLAUDE.md, "Regras fiscais"): quem decide é a SEFAZ. Texto da Focus em `docs/api-fiscal.md`.
+- Depois de cancelar a nota, a venda pode ser cancelada ou ter uma nota nova (nova referência).
+- Tela: "Cancelar nota" com justificativa; mostra data e motivo do cancelamento ou a recusa da SEFAZ.
+- Testes: pacote `fiscal`, API e tela.
+- `pnpm check` passando (419 testes).
+
+**Atenção**
+
+A `0015` foi gerada em cima da `0014` (despesas), que a outra sessão deixou sem commit ao parar. Os commits precisam sair nessa ordem.
+
+**Próximo passo**
+
+- Perguntar ao contador o prazo de cancelamento no RN e a fonte (`docs/pendencias-contador.md`).
+- Carta de correção, quando for pedida.
+
 ## 09/12/2026 · Sessão 37 · Despesas fixas e lucro líquido
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

@@ -1,8 +1,11 @@
-import type {
-  FiscalEnvironment,
-  FiscalIssuer,
-  IssuanceResult,
-  SaleInvoiceDraft,
+import {
+  CANCEL_REASON_MAX,
+  CANCEL_REASON_MIN,
+  type CancellationResult,
+  type FiscalEnvironment,
+  type FiscalIssuer,
+  type IssuanceResult,
+  type SaleInvoiceDraft,
 } from './issuer.js';
 
 /**
@@ -130,10 +133,7 @@ export function focusNfePayload(invoice: SaleInvoiceDraft, issuedAt: Date) {
   };
 }
 
-/**
- * Lê a situação da nota (consulta ou webhook). `cancelado` e outros status ficam de fora
- * por enquanto: o cancelamento é do marco 2.
- */
+/** Lê a situação da nota (consulta ou webhook). Status desconhecido: null. */
 function toResult(body: FocusNfeStatusBody, reference: string): IssuanceResult | null {
   const base = {
     reference,
@@ -147,9 +147,11 @@ function toResult(body: FocusNfeStatusBody, reference: string): IssuanceResult |
     case 'processando_autorizacao':
       return { ...base, status: 'processing' };
     case 'autorizado':
+    case 'cancelado':
+      // Cancelada continua com chave, número e série (a nota existiu).
       return {
         ...base,
-        status: 'authorized',
+        status: body.status === 'autorizado' ? 'authorized' : 'cancelled',
         accessKey: str(body.chave_nfe)?.replace(/^NFe/, '') ?? null,
         number: str(body.numero),
         series: str(body.serie),
@@ -259,6 +261,50 @@ export class FocusNfeIssuer implements FiscalIssuer {
     return result;
   }
 
+  /**
+   * Cancelamento (`DELETE /v2/nfe/{ref}` com `justificativa`), síncrono na SEFAZ.
+   * O prazo não é conferido aqui: quem decide é a SEFAZ, e a recusa volta como `rejected`.
+   */
+  async cancel(input: {
+    reference: string;
+    environment: FiscalEnvironment;
+    reason: string;
+  }): Promise<CancellationResult> {
+    assertHomologation(input.environment);
+    const reason = input.reason.trim();
+    if (reason.length < CANCEL_REASON_MIN || reason.length > CANCEL_REASON_MAX) {
+      throw new Error(
+        `A justificativa do cancelamento deve ter de ${CANCEL_REASON_MIN} a ${CANCEL_REASON_MAX} caracteres`,
+      );
+    }
+
+    const res = await this.request('DELETE', `/nfe/${encodeURIComponent(input.reference)}`, {
+      justificativa: reason,
+    });
+    if (res.status === 200) {
+      const body = (await res.json()) as FocusNfeStatusBody;
+      const sefaz = { sefazCode: str(body.status_sefaz), sefazMessage: str(body.mensagem_sefaz) };
+      if (body.status === 'cancelado') {
+        return { reference: input.reference, status: 'cancelled', ...sefaz };
+      }
+      if (body.status === 'erro_cancelamento') {
+        return { reference: input.reference, status: 'rejected', ...sefaz };
+      }
+      throw new FocusNfeUnexpectedError('Status desconhecido no cancelamento');
+    }
+    if (res.status === 400 || res.status === 404 || res.status === 422) {
+      // Recusado pela Focus (ex.: `nfe_nao_autorizada`): a nota não muda.
+      const body = await readError(res);
+      return {
+        reference: input.reference,
+        status: 'rejected',
+        sefazCode: body.codigo ?? String(res.status),
+        sefazMessage: errorMessage(body),
+      };
+    }
+    throw new FocusNfeUnexpectedError(`Focus NFe respondeu ${res.status} no cancelamento`);
+  }
+
   /** O webhook traz os mesmos dados da consulta, com o nosso `ref`. */
   parseWebhook(payload: unknown): IssuanceResult | null {
     if (!payload || typeof payload !== 'object') return null;
@@ -267,7 +313,7 @@ export class FocusNfeIssuer implements FiscalIssuer {
     return toResult(body, body.ref);
   }
 
-  private async request(method: 'GET' | 'POST', path: string, body?: unknown) {
+  private async request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown) {
     const res = await this.fetch(`${FOCUS_NFE_HOMOLOGATION_URL}${path}`, {
       method,
       headers: {

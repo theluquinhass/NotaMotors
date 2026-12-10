@@ -53,6 +53,14 @@ Documentação lida em 09/12/2026. Conferir na primeira nota em homologação:
 4. Se o grupo `gIBSCBS` (base, alíquotas e valores) é obrigatório para o CST que o contador indicar.
 5. Se a Focus manda o `authorization` no cabeçalho `Authorization` quando `authorization_header` é omitido (o que a rota espera).
 
+### Cancelamento (10/12/2026)
+
+`DELETE /v2/nfe/{ref}` com `justificativa` (15 a 255 caracteres), síncrono na SEFAZ. `cancelado` → cancelada; `erro_cancelamento` e 400/404/422 (ex.: `nfe_nao_autorizada`) → recusado, e a nota continua autorizada. 5xx ou rede: a API consulta a nota antes de concluir.
+
+Prazo: a Focus diz "A NFe poderá ser cancelada em até 24 horas após a emissão. No entanto, alguns estados podem permitir um prazo maior para o cancelamento", sem citar a norma. Por isso o prazo não está no código: a recusa da SEFAZ aparece na tela. Fonte da regra para o RN: perguntar ao contador.
+
+Não está documentado que o webhook `nfe` dispara no cancelamento; se vier um aviso com `cancelado`, ele é registrado (consulta confirma).
+
 ### Webhook (09/12/2026)
 
 Rota `POST /api/webhooks/focus-nfe` (pública; `FocusNfeWebhookController`):

@@ -536,6 +536,10 @@ describe('invoice issued by NotaMotors', () => {
     sefazMessage: null,
     requestedAt: '2026-12-09T15:00:00.000Z',
     authorizedAt: null,
+    cancelledAt: null,
+    cancelReason: null,
+    cancelSefazCode: null,
+    cancelSefazMessage: null,
     ...overrides,
   });
   const KEY = '24261212345678000195550010000000011000000014';
@@ -613,6 +617,71 @@ describe('invoice issued by NotaMotors', () => {
     expect(await screen.findByText('539 · Rejeição fictícia')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Tentar emitir de novo' }));
     expect(await screen.findByText('Regras fiscais aguardando validação do contador')).toBeTruthy();
+  });
+
+  it('owner cancels an authorized invoice with a justification', async () => {
+    const authorized = issuance({
+      status: 'authorized',
+      accessKey: KEY,
+      number: '7',
+      series: '1',
+      authorizedAt: '2026-12-09T15:01:00.000Z',
+    });
+    const reason = 'Venda desfeita a pedido do comprador';
+    const calls = mockApi({
+      ...ME,
+      [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+      [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: authorized } },
+      [`POST /sales/${SALE_ID}/issuance/cancel`]: {
+        status: 200,
+        body: {
+          issuance: {
+            ...authorized,
+            status: 'cancelled',
+            cancelledAt: '2026-12-09T16:00:00.000Z',
+            cancelReason: reason,
+          },
+        },
+      },
+    });
+    renderApp(`/app/vendas/${SALE_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar nota' }));
+
+    fill('Justificativa do cancelamento', 'curta');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento da nota' }));
+    expect(
+      await screen.findByText('A justificativa precisa ter pelo menos 15 caracteres'),
+    ).toBeTruthy();
+    expect(calls.some((c) => c.key === `POST /sales/${SALE_ID}/issuance/cancel`)).toBe(false);
+
+    fill('Justificativa do cancelamento', reason);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento da nota' }));
+    expect(await screen.findByText('Cancelada')).toBeTruthy();
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(postBody(calls, `POST /sales/${SALE_ID}/issuance/cancel`)).toEqual({ reason });
+    // Nota cancelada: a venda pode ser cancelada de novo.
+    expect(screen.getByRole('button', { name: 'Cancelar venda' })).toBeTruthy();
+  });
+
+  it('shows the SEFAZ refusal of a cancellation; the invoice stays authorized', async () => {
+    mockApi({
+      ...ME,
+      [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+      [`GET /sales/${SALE_ID}/issuance`]: {
+        status: 200,
+        body: {
+          issuance: issuance({
+            status: 'authorized',
+            accessKey: KEY,
+            cancelSefazCode: '501',
+            cancelSefazMessage: 'Prazo fictício',
+          }),
+        },
+      },
+    });
+    renderApp(`/app/vendas/${SALE_ID}`);
+    expect(await screen.findByText('Cancelamento recusado: 501 · Prazo fictício')).toBeTruthy();
+    expect(screen.getByText('Autorizada')).toBeTruthy();
   });
 
   it('a seller sees the invoice status but cannot issue', async () => {

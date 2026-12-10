@@ -10,11 +10,13 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  issuanceCancelInputSchema,
   SALE_FILTERS,
   saleCancelInputSchema,
   saleCreateInputSchema,
   saleInvoiceInputSchema,
   saleUpdateInputSchema,
+  type IssuanceCancelInput,
   type SaleCancelInput,
   type SaleCreateInput,
   type SaleFilter,
@@ -127,5 +129,17 @@ export class SalesController {
   ): Promise<{ issuance: SaleIssuanceResponse }> {
     requireOwner(auth, 'emitir a nota fiscal');
     return { issuance: await this.issuances.request(auth, id) };
+  }
+
+  /** Cancela a NF-e autorizada da venda (só o dono). O prazo é decidido pela SEFAZ. */
+  @Post(':id/issuance/cancel')
+  @HttpCode(HttpStatus.OK)
+  async cancelIssuance(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(issuanceCancelInputSchema)) body: IssuanceCancelInput,
+  ): Promise<{ issuance: SaleIssuanceResponse }> {
+    requireOwner(auth, 'cancelar a nota fiscal');
+    return { issuance: await this.issuances.cancel(auth, id, body.reason) };
   }
 }

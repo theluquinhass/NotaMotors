@@ -588,4 +588,101 @@ describe('invoice issuance (fake issuer)', () => {
       expect((await b.browser.post(`/sales/${a.saleId}/issuance`)).status).toBe(403);
     });
   });
+
+  describe('cancelling the invoice', () => {
+    const REASON = 'Venda desfeita a pedido do comprador';
+
+    /** Venda com nota autorizada pelo emissor falso, e o serviço que a emitiu. */
+    async function authorizedSale() {
+      const sale = await storeWithSale();
+      await readyToIssue(sale.storeId);
+      const { svc, issuer } = service();
+      const issued = await svc.request(sale.auth, sale.saleId);
+      expect(issued.status).toBe('authorized');
+      return { ...sale, svc, issuer, issued };
+    }
+
+    it('cancels an authorized invoice: keeps key and number, records reason and SEFAZ answer', async () => {
+      const { auth, saleId, svc, issuer, issued } = await authorizedSale();
+      const cancelled = await svc.cancel(auth, saleId, REASON);
+      expect(cancelled).toMatchObject({
+        status: 'cancelled',
+        accessKey: issued.accessKey,
+        number: issued.number,
+        cancelReason: REASON,
+        cancelSefazCode: '135',
+      });
+      expect(cancelled.cancelledAt).not.toBeNull();
+      expect(issuer.cancelCalls).toBe(1);
+
+      // De novo: nada para cancelar.
+      await expect(svc.cancel(auth, saleId, REASON)).rejects.toMatchObject({ status: 409 });
+      // Depois de cancelar a nota, a venda pode ser emitida de novo (nova referência).
+      const again = await svc.request(auth, saleId);
+      expect(again.reference).not.toBe(issued.reference);
+    });
+
+    it('a SEFAZ refusal keeps the invoice authorized and records the answer', async () => {
+      const { auth, saleId, svc, issuer } = await authorizedSale();
+      issuer.willCancel('rejected');
+      expect(await svc.cancel(auth, saleId, REASON)).toMatchObject({
+        status: 'authorized',
+        cancelledAt: null,
+        cancelSefazCode: '999',
+        cancelSefazMessage: 'Cancelamento recusado (simulado)',
+      });
+    });
+
+    it('lost answer: checks the provider; cancelled there means cancelled here', async () => {
+      const { auth, saleId, svc, issuer } = await authorizedSale();
+      issuer.willCancel('network_error');
+      expect(await svc.cancel(auth, saleId, REASON)).toMatchObject({ status: 'cancelled' });
+    });
+
+    it('provider down on both calls: 503 and the invoice stays authorized', async () => {
+      const { auth, saleId, svc, issuer } = await authorizedSale();
+      issuer.cancel = () => Promise.reject(new Error('Falha de rede simulada'));
+      issuer.getStatus = () => Promise.reject(new Error('Falha de rede simulada'));
+      await expect(svc.cancel(auth, saleId, REASON)).rejects.toMatchObject({ status: 503 });
+      expect((await svc.latest(auth, saleId))?.status).toBe('authorized');
+    });
+
+    it('a webhook reporting a cancellation done elsewhere is recorded', async () => {
+      const { auth, saleId, svc, issuer, issued } = await authorizedSale();
+      await issuer.cancel({
+        reference: issued.reference,
+        environment: 'homologation',
+        reason: REASON,
+      });
+      const view = await svc.applyWebhook({ ...issued, status: 'cancelled' });
+      expect(view).toMatchObject({
+        status: 'cancelled',
+        cancelReason: 'Cancelada fora do NotaMotors',
+      });
+      expect((await svc.latest(auth, saleId))?.status).toBe('cancelled');
+    });
+
+    it('route: owner only, justification of 15+ characters, 409 without an authorized invoice', async () => {
+      const { browser, saleId } = await storeWithSale();
+      const seller = await invitedSeller(api.baseUrl, browser);
+      const bySeller = await seller.browser.post(`/sales/${saleId}/issuance/cancel`, {
+        reason: REASON,
+      });
+      expect(bySeller.status).toBe(403);
+
+      const short = await browser.post(`/sales/${saleId}/issuance/cancel`, { reason: 'curta' });
+      expect(short.status).toBe(400);
+
+      const none = await browser.post(`/sales/${saleId}/issuance/cancel`, { reason: REASON });
+      expect(none.status).toBe(409);
+    });
+
+    it('after the invoice is cancelled, the sale itself can be cancelled', async () => {
+      const { auth, browser, saleId, svc } = await authorizedSale();
+      const blocked = await browser.post(`/sales/${saleId}/cancel`, { reason: 'Teste' });
+      expect(blocked.status).toBe(409);
+      await svc.cancel(auth, saleId, REASON);
+      expect((await browser.post(`/sales/${saleId}/cancel`, { reason: 'Teste' })).status).toBe(200);
+    });
+  });
 });
