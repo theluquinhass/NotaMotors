@@ -30,6 +30,7 @@ import { DATABASE } from '../db/database.module.js';
 import { isUniqueViolation } from '../db/errors.js';
 import {
   acquisitions,
+  invoiceIssuances,
   memberships,
   parties,
   preparationCosts,
@@ -610,6 +611,11 @@ export class SalesService {
             'Venda com veículo na troca não pode ser cancelada por aqui; fale com o contador',
           );
         }
+        if (await this.hasActiveIssuance(tx, auth, id)) {
+          throw new ConflictException(
+            'Esta venda tem nota emitida (ou em emissão) pelo NotaMotors. O cancelamento da nota ainda não está disponível; fale com o contador',
+          );
+        }
         const entry = await this.lockEntry(tx, auth, sale.stockEntryId);
         if (entry.status === 'sold') {
           await tx
@@ -643,11 +649,33 @@ export class SalesService {
       if (sale.status !== 'confirmed') {
         throw new ConflictException('A nota só pode ser informada numa venda confirmada');
       }
+      // Uma venda, uma nota: com nota pelo NotaMotors, não cabe chave de nota de fora.
+      if (await this.hasActiveIssuance(tx, auth, id)) {
+        throw new ConflictException(
+          'Esta venda já tem nota emitida (ou em emissão) pelo NotaMotors',
+        );
+      }
       await tx
         .update(sales)
         .set({ externalInvoiceKey: input.externalInvoiceKey })
         .where(and(eq(sales.storeId, auth.storeId), eq(sales.id, id)));
       return this.loadOne(tx, auth, id);
     });
+  }
+
+  /** Pedido de NF-e pelo NotaMotors em andamento ou autorizado (a venda já está travada). */
+  private async hasActiveIssuance(tx: Tx, auth: AuthContext, saleId: string): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: invoiceIssuances.id })
+      .from(invoiceIssuances)
+      .where(
+        and(
+          eq(invoiceIssuances.storeId, auth.storeId),
+          eq(invoiceIssuances.saleId, saleId),
+          inArray(invoiceIssuances.status, ['requested', 'processing', 'authorized']),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
   }
 }

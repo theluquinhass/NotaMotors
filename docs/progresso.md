@@ -1,5 +1,39 @@
 # Progresso
 
+## 09/12/2026 · Sessão 36 · Emitir nota na venda
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+**Bloco:** NF-e (marco 2, antecipado a pedido). Decidido na sessão: só o dono emite.
+
+**Feito**
+
+- Rotas:
+  - `GET /api/sales/:id/issuance`: último pedido de nota da venda (dono e vendedor);
+  - `POST /api/sales/:id/issuance`: emite (só o dono). Pedir de novo usa a mesma referência: atualiza a situação e nunca cria outra nota.
+- O `POST` passa pelas regras que já existiam:
+  - assinatura ativa;
+  - cadastro fiscal completo com certificado;
+  - endereço do comprador;
+  - regras fiscais validadas. Hoje elas estão pendentes, então a resposta é 422 com essa mensagem.
+- Uma venda, uma nota, nos dois sentidos (409):
+  - venda com chave de nota externa não emite pelo NotaMotors;
+  - venda com nota em andamento ou autorizada não aceita chave externa nem cancelamento.
+- Tipo `SaleIssuanceResponse` e rótulos das situações em `packages/shared` (`invoice-issuance.ts`).
+- Tela da venda, seção "Nota fiscal" (`SaleIssuanceSection`):
+  - botão "Emitir nota", "Atualizar situação" enquanto processa e "Tentar emitir de novo" depois de rejeição ou falha;
+  - chave e número quando autorizada;
+  - mensagem do servidor ou da SEFAZ;
+  - com nota pelo sistema, somem o campo de chave externa e o cancelamento.
+- Testes:
+  - API por HTTP: permissão, teste grátis, regras pendentes, chave externa, cancelamento bloqueado, isolamento entre lojas;
+  - tela: emitir e atualizar, autorizada, recusa, vendedor, chave externa.
+- `pnpm check` passando (385 testes).
+
+**Próximo passo**
+
+A primeira nota real depende de três coisas: o token da Focus, o certificado da loja piloto e as regras do contador. O cancelamento de NF-e é do marco 2.
+
 ## 09/12/2026 · Sessão 34 · Webhook da Focus NFe
 
 **Horas:** ≈ 1 h (ajustar com o tempo real)

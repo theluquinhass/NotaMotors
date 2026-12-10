@@ -6,7 +6,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { moneyFromDecimal } from '@notamotors/shared';
+import { moneyFromDecimal, type SaleIssuanceResponse } from '@notamotors/shared';
 import {
   type IssuanceResult,
   type FiscalIssuer,
@@ -41,19 +41,7 @@ const ENVIRONMENT = 'homologation' as const;
 
 type IssuanceRow = typeof invoiceIssuances.$inferSelect;
 
-export interface IssuanceView {
-  id: string;
-  saleId: string;
-  reference: string;
-  status: IssuanceRow['status'];
-  accessKey: string | null;
-  number: string | null;
-  series: string | null;
-  sefazCode: string | null;
-  sefazMessage: string | null;
-  requestedAt: string;
-  authorizedAt: string | null;
-}
+export type IssuanceView = SaleIssuanceResponse;
 
 function toView(row: IssuanceRow): IssuanceView {
   return {
@@ -212,6 +200,12 @@ export class InvoiceIssuanceService {
     if (!row) throw new NotFoundException('Venda não encontrada');
     if (row.sale.status !== 'confirmed') {
       throw new ConflictException('Só é possível emitir nota de uma venda confirmada');
+    }
+    // Uma venda, uma nota: se a nota já foi emitida fora do NotaMotors, não emite outra.
+    if (row.sale.externalInvoiceKey) {
+      throw new ConflictException(
+        'Esta venda já tem a chave de uma nota emitida fora do NotaMotors. Para emitir aqui, apague a chave antes',
+      );
     }
 
     const [store] = await tx.select().from(stores).where(eq(stores.id, auth.storeId)).limit(1);

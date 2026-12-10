@@ -380,6 +380,7 @@ describe('sale page', () => {
         status: 200,
         body: sale({ status: 'confirmed', confirmedAt: '2026-11-29T15:00:00.000Z' }),
       },
+      [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: null } },
     });
     renderApp(`/app/vendas/${SALE_ID}`);
     expect(await screen.findByText('R$ 7.049,50')).toBeTruthy(); // 52.900,00 − 45.850,50
@@ -483,6 +484,7 @@ describe('sale page', () => {
     const calls = mockApi({
       ...ME,
       [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed },
+      [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: null } },
       [`PUT /sales/${SALE_ID}/invoice`]: {
         status: 200,
         body: { ...confirmed, externalInvoiceKey: key },
@@ -503,6 +505,7 @@ describe('sale page', () => {
         status: 200,
         body: sale({ status: 'confirmed', confirmedAt: '2026-11-29T15:00:00.000Z' }),
       },
+      [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: null } },
     });
     renderApp(`/app/vendas/${SALE_ID}`);
     expect(await screen.findByRole('heading', { name: 'Nota fiscal' })).toBeTruthy();
@@ -516,6 +519,128 @@ describe('sale page', () => {
     });
     renderApp('/app/vendas/outro-id');
     expect(await screen.findByRole('heading', { name: 'Venda não encontrada' })).toBeTruthy();
+  });
+});
+
+describe('invoice issued by NotaMotors', () => {
+  const confirmed = () => sale({ status: 'confirmed', confirmedAt: '2026-11-29T15:00:00.000Z' });
+  const issuance = (overrides: Record<string, unknown> = {}) => ({
+    id: 'i1',
+    saleId: SALE_ID,
+    reference: 'nm-i1',
+    status: 'processing',
+    accessKey: null,
+    number: null,
+    series: null,
+    sefazCode: null,
+    sefazMessage: null,
+    requestedAt: '2026-12-09T15:00:00.000Z',
+    authorizedAt: null,
+    ...overrides,
+  });
+  const KEY = '24261212345678000195550010000000011000000014';
+
+  it('owner issues the invoice, then refreshes it while SEFAZ is processing', async () => {
+    let posts = 0;
+    const calls = mockApi({
+      ...ME,
+      [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+      [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: null } },
+      [`POST /sales/${SALE_ID}/issuance`]: () => {
+        posts += 1;
+        return {
+          status: 200,
+          body: {
+            issuance:
+              posts === 1
+                ? issuance()
+                : issuance({ status: 'authorized', accessKey: KEY, number: '1', series: '1' }),
+          },
+        };
+      },
+    });
+    renderApp(`/app/vendas/${SALE_ID}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Emitir nota' }));
+
+    expect(await screen.findByText('Em processamento na SEFAZ')).toBeTruthy();
+    // Em processamento: sem campo de chave externa (a nota está sendo emitida aqui).
+    expect(screen.queryByLabelText('Chave da nota emitida (fora do NotaMotors)')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar situação' }));
+    expect(await screen.findByText('Autorizada')).toBeTruthy();
+    expect(screen.getByText(/2426 1212/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Emitir nota|Atualizar situação/ })).toBeNull();
+    expect(calls.filter((c) => c.key === `POST /sales/${SALE_ID}/issuance`)).toHaveLength(2);
+  });
+
+  it('an authorized invoice hides the cancel option', async () => {
+    mockApi({
+      ...ME,
+      [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+      [`GET /sales/${SALE_ID}/issuance`]: {
+        status: 200,
+        body: {
+          issuance: issuance({ status: 'authorized', accessKey: KEY, number: '7', series: '1' }),
+        },
+      },
+    });
+    renderApp(`/app/vendas/${SALE_ID}`);
+    expect(await screen.findByText('Autorizada')).toBeTruthy();
+    expect(screen.getByText(/o cancelamento da nota ainda/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cancelar venda' })).toBeNull();
+  });
+
+  it('shows why the issuance was refused, and the SEFAZ rejection', async () => {
+    mockApi({
+      ...ME,
+      [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+      [`GET /sales/${SALE_ID}/issuance`]: {
+        status: 200,
+        body: {
+          issuance: issuance({
+            status: 'rejected',
+            sefazCode: '539',
+            sefazMessage: 'Rejeição fictícia',
+          }),
+        },
+      },
+      [`POST /sales/${SALE_ID}/issuance`]: {
+        status: 422,
+        body: { message: 'Regras fiscais aguardando validação do contador' },
+      },
+    });
+    renderApp(`/app/vendas/${SALE_ID}`);
+    expect(await screen.findByText('539 · Rejeição fictícia')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar emitir de novo' }));
+    expect(await screen.findByText('Regras fiscais aguardando validação do contador')).toBeTruthy();
+  });
+
+  it('a seller sees the invoice status but cannot issue', async () => {
+    mockApi({
+      'GET /auth/me': { status: 200, body: { ...fakeMe(), role: 'seller' } },
+      [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+      [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: issuance() } },
+    });
+    renderApp(`/app/vendas/${SALE_ID}`);
+    expect(await screen.findByText('Em processamento na SEFAZ')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Atualizar situação' })).toBeNull();
+  });
+
+  it('with an external invoice key, there is no "Emitir nota" button', async () => {
+    mockApi({
+      ...ME,
+      [`GET /sales/${SALE_ID}`]: {
+        status: 200,
+        body: {
+          ...confirmed(),
+          externalInvoiceKey: '52060433009911002506550120000007800267301615',
+        },
+      },
+      [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: null } },
+    });
+    renderApp(`/app/vendas/${SALE_ID}`);
+    expect(await screen.findByText(/Chave informada/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Emitir nota' })).toBeNull();
   });
 });
 

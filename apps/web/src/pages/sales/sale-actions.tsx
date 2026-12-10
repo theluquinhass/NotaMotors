@@ -90,7 +90,7 @@ export function InvoiceForm({
       <fieldset disabled={isSubmitting}>
         <Field
           label="Chave da nota emitida (fora do NotaMotors)"
-          hint="44 números. A emissão pelo NotaMotors chega numa próxima etapa."
+          hint="44 números. Só para nota emitida fora do NotaMotors."
           inputMode="numeric"
           registration={register('externalInvoiceKey')}
           error={errors.externalInvoiceKey}

@@ -20,12 +20,15 @@ import {
   type SaleFilter,
   type SaleInvoiceInput,
   type SaleListResponse,
+  type SaleIssuanceResponse,
   type SaleResponse,
   type SaleUpdateInput,
 } from '@notamotors/shared';
 import type { AuthContext } from '../auth/auth-context.js';
 import { CurrentAuth } from '../auth/current-auth.decorator.js';
+import { requireOwner } from '../auth/require-owner.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { InvoiceIssuanceService } from '../invoices/invoice-issuance.service.js';
 import { SalesService } from './sales.service.js';
 
 const isSaleFilter = (v: string | undefined): v is SaleFilter =>
@@ -34,7 +37,10 @@ const isSaleFilter = (v: string | undefined): v is SaleFilter =>
 /** Vendas. Dono e vendedor fazem rascunho e confirmam; cancelar confirmada é só do dono. */
 @Controller('sales')
 export class SalesController {
-  constructor(private readonly sales: SalesService) {}
+  constructor(
+    private readonly sales: SalesService,
+    private readonly issuances: InvoiceIssuanceService,
+  ) {}
 
   @Get()
   list(
@@ -98,5 +104,28 @@ export class SalesController {
     @Body(new ZodValidationPipe(saleInvoiceInputSchema)) body: SaleInvoiceInput,
   ): Promise<SaleResponse> {
     return this.sales.setInvoice(auth, id, body);
+  }
+
+  /** Último pedido de nota da venda pelo NotaMotors (dono e vendedor veem). */
+  @Get(':id/issuance')
+  async issuance(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+  ): Promise<{ issuance: SaleIssuanceResponse | null }> {
+    return { issuance: await this.issuances.latest(auth, id) };
+  }
+
+  /**
+   * Emite a NF-e da venda (só o dono). Pedir de novo usa a mesma referência: atualiza a
+   * situação de uma nota em processamento e nunca cria uma segunda nota.
+   */
+  @Post(':id/issuance')
+  @HttpCode(HttpStatus.OK)
+  async issue(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+  ): Promise<{ issuance: SaleIssuanceResponse }> {
+    requireOwner(auth, 'emitir a nota fiscal');
+    return { issuance: await this.issuances.request(auth, id) };
   }
 }

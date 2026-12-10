@@ -4,7 +4,13 @@ import {
   RULES_PENDING_MESSAGE,
   type FiscalRules,
 } from '@notamotors/fiscal';
-import type { PartyResponse, SaleResponse, StockEntryDetailResponse } from '@notamotors/shared';
+import {
+  nfeKeyCheckDigit,
+  type PartyResponse,
+  type SaleIssuanceResponse,
+  type SaleResponse,
+  type StockEntryDetailResponse,
+} from '@notamotors/shared';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -12,6 +18,7 @@ import {
   fakeCnpj,
   fakeCpf,
   fakeRenavam,
+  invitedSeller,
   signedUpOwner,
   startApi,
   type TestApi,
@@ -19,7 +26,13 @@ import {
 import { AccessService } from '../access/access.service.js';
 import type { AuthContext } from '../auth/auth-context.js';
 import { createDatabase, type Database } from '../db/client.js';
-import { invoiceIssuances, storeCertificates, stores, subscriptions } from '../db/schema/index.js';
+import {
+  invoiceIssuances,
+  sales,
+  storeCertificates,
+  stores,
+  subscriptions,
+} from '../db/schema/index.js';
 import { withTenant } from '../db/tenant.js';
 import { InvoiceIssuanceService } from './invoice-issuance.service.js';
 import { fiscalIssuerFromEnv } from './invoices.module.js';
@@ -473,6 +486,106 @@ describe('invoice issuance (fake issuer)', () => {
       } finally {
         process.env.FOCUS_NFE_WEBHOOK_SECRET = saved;
       }
+    });
+  });
+
+  describe('sale issuance routes', () => {
+    const issuanceOf = async (res: Response) =>
+      ((await res.json()) as { issuance: SaleIssuanceResponse | null }).issuance;
+
+    /** Chave de NF-e válida e fictícia (dígito verificador certo). */
+    const fakeNfeKey = () => {
+      let base = '24';
+      while (base.length < 43) base += Math.floor(Math.random() * 10);
+      return base + nfeKeyCheckDigit(base);
+    };
+
+    const insertIssuance = (storeId: string, saleId: string, status: 'processing' | 'failed') =>
+      admin.insert(invoiceIssuances).values({
+        storeId,
+        saleId,
+        reference: `nm-${crypto.randomUUID()}`,
+        provider: 'fake',
+        environment: 'homologation',
+        status,
+      });
+
+    it('GET shows the latest request (null before any), for owner and seller', async () => {
+      const { browser, storeId, saleId } = await storeWithSale();
+      const res = await browser.get(`/sales/${saleId}/issuance`);
+      expect(res.status).toBe(200);
+      expect(await issuanceOf(res)).toBeNull();
+
+      await insertIssuance(storeId, saleId, 'processing');
+      const seller = await invitedSeller(api.baseUrl, browser);
+      const seen = await issuanceOf(await seller.browser.get(`/sales/${saleId}/issuance`));
+      expect(seen).toMatchObject({ saleId, status: 'processing', accessKey: null });
+    });
+
+    it('POST is owner-only (403 for the seller)', async () => {
+      const { browser, saleId } = await storeWithSale();
+      const seller = await invitedSeller(api.baseUrl, browser);
+      const res = await seller.browser.post(`/sales/${saleId}/issuance`);
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { message: string }).message).toBe(
+        'Só o dono da loja pode emitir a nota fiscal',
+      );
+    });
+
+    it('POST goes through every check: trial (403), then pending fiscal rules (422)', async () => {
+      const { browser, storeId, saleId } = await storeWithSale();
+      expect((await browser.post(`/sales/${saleId}/issuance`)).status).toBe(403);
+
+      await readyToIssue(storeId);
+      const res = await browser.post(`/sales/${saleId}/issuance`);
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as { message: string }).message).toBe(RULES_PENDING_MESSAGE);
+      expect(await issuanceOf(await browser.get(`/sales/${saleId}/issuance`))).toBeNull();
+    });
+
+    it('a sale with an external invoice key cannot be issued here (409)', async () => {
+      const { auth, saleId, storeId } = await storeWithSale();
+      await readyToIssue(storeId);
+      await admin
+        .update(sales)
+        .set({ externalInvoiceKey: fakeNfeKey() })
+        .where(eq(sales.id, saleId));
+      const { svc, issuer } = service();
+      await expect(svc.request(auth, saleId)).rejects.toMatchObject({ status: 409 });
+      expect(issuer.calls).toBe(0);
+    });
+
+    it('with an active issuance: no external key and no cancel (409); after a failure, both allowed', async () => {
+      const { browser, storeId, saleId } = await storeWithSale();
+      await insertIssuance(storeId, saleId, 'processing');
+
+      const key = await browser.request('PUT', `/sales/${saleId}/invoice`, {
+        externalInvoiceKey: fakeNfeKey(),
+      });
+      expect(key.status).toBe(409);
+      const cancel = await browser.post(`/sales/${saleId}/cancel`, { reason: 'Teste' });
+      expect(cancel.status).toBe(409);
+      expect(((await cancel.json()) as { message: string }).message).toContain('nota emitida');
+
+      await admin
+        .update(invoiceIssuances)
+        .set({ status: 'failed' })
+        .where(eq(invoiceIssuances.saleId, saleId));
+      expect(
+        (
+          await browser.request('PUT', `/sales/${saleId}/invoice`, {
+            externalInvoiceKey: fakeNfeKey(),
+          })
+        ).status,
+      ).toBe(200);
+    });
+
+    it("store B sees nothing of store A's sale invoice", async () => {
+      const a = await storeWithSale();
+      await insertIssuance(a.storeId, a.saleId, 'processing');
+      const b = await storeWithSale();
+      expect(await issuanceOf(await b.browser.get(`/sales/${a.saleId}/issuance`))).toBeNull();
+      expect((await b.browser.post(`/sales/${a.saleId}/issuance`)).status).toBe(403);
     });
   });
 });

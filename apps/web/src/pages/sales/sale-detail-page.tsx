@@ -17,6 +17,7 @@ import { vehicleTitle } from '../vehicles/vehicle-labels';
 import { CancelForm, InvoiceForm } from './sale-actions';
 import { SaleForm } from './sale-form';
 import { saleToForm } from './sale-form-values';
+import { hasActiveIssuance, SaleIssuanceSection, useSaleIssuance } from './sale-issuance-section';
 import { SaleStatusBadge } from './sale-status-badge';
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -39,6 +40,9 @@ export function SaleDetailPage({ me }: { me: MeResponse }) {
     queryKey: ['sales', id],
     queryFn: () => api<SaleResponse>(`/sales/${id}`),
   });
+  // Antes de qualquer return: a ordem dos hooks não pode mudar entre renderizações.
+  const issuance = useSaleIssuance(id, sale.data?.status === 'confirmed');
+  const activeIssuance = hasActiveIssuance(issuance.data?.issuance);
 
   const saved = (data: SaleResponse) => {
     queryClient.setQueryData(['sales', id], data);
@@ -244,10 +248,18 @@ export function SaleDetailPage({ me }: { me: MeResponse }) {
         {s.status === 'confirmed' ? (
           <section className="card" aria-labelledby="invoice-title">
             <h2 id="invoice-title">Nota fiscal</h2>
+            <SaleIssuanceSection
+              saleId={id}
+              isOwner={isOwner}
+              hasExternalKey={s.externalInvoiceKey !== null}
+            />
             {s.externalInvoiceKey ? (
               <p>Chave informada: {formatNfeKey(s.externalInvoiceKey)}</p>
             ) : null}
-            <InvoiceForm current={s.externalInvoiceKey} onSubmit={setInvoice} />
+            {/* Com nota pelo NotaMotors, não cabe chave de nota emitida fora. */}
+            {activeIssuance ? null : (
+              <InvoiceForm current={s.externalInvoiceKey} onSubmit={setInvoice} />
+            )}
           </section>
         ) : null}
 
@@ -257,6 +269,11 @@ export function SaleDetailPage({ me }: { me: MeResponse }) {
             {s.payments.some((p) => p.tradeIn) ? (
               <p className="list-meta">
                 Venda com veículo na troca não pode ser cancelada por aqui; fale com o contador.
+              </p>
+            ) : activeIssuance ? (
+              <p className="list-meta">
+                Venda com nota emitida (ou em emissão) pelo NotaMotors: o cancelamento da nota ainda
+                não está disponível; fale com o contador.
               </p>
             ) : panel === 'cancel' ? (
               <CancelForm
