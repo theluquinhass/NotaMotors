@@ -12,6 +12,7 @@ import {
   LogoutIcon,
   MenuIcon,
   PeopleIcon,
+  ReceiptIcon,
   SalesIcon,
   StockIcon,
   TeamIcon,
@@ -42,12 +43,15 @@ interface NavItem {
   label: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   end?: boolean;
+  /** Só aparece para o dono (dados de custo). */
+  ownerOnly?: boolean;
 }
 
 const NAV: NavItem[] = [
   { to: '/app', label: 'Início', icon: HomeIcon, end: true },
   { to: '/app/estoque', label: 'Estoque', icon: StockIcon },
   { to: '/app/vendas', label: 'Vendas', icon: SalesIcon },
+  { to: '/app/despesas', label: 'Despesas', icon: ReceiptIcon, ownerOnly: true },
   { to: '/app/veiculos', label: 'Veículos', icon: CarIcon },
   { to: '/app/pessoas', label: 'Pessoas', icon: PeopleIcon },
   { to: '/app/empresa', label: 'Empresa', icon: CompanyIcon },
@@ -109,12 +113,14 @@ export function AppLayout({ me, children }: { me: MeResponse; children: ReactNod
         <p className="store-name">{me.store.name}</p>
 
         <nav className="sidebar-nav" aria-label="Principal">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end}>
-              <Icon />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {NAV.filter((item) => !item.ownerOnly || me.role === 'owner').map(
+            ({ to, label, icon: Icon, end }) => (
+              <NavLink key={to} to={to} end={end}>
+                <Icon />
+                <span>{label}</span>
+              </NavLink>
+            ),
+          )}
         </nav>
 
         <div className="sidebar-user">

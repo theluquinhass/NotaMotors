@@ -101,7 +101,8 @@ Loja sem cadastro fiscal completo usa estoque e vendas, mas não emite nota.
 - Todas as tabelas: `store_id`, FKs compostas `(store_id, id)`, `created_at`, `updated_at`, `created_by`.
 - CNPJ e IE sempre como texto, sem pontuação, em maiúsculas (CNPJ alfanumérico, IN RFB 2.229/2024). Dígito verificador do CNPJ em `packages/shared/src/cnpj.ts` (conferido com o exemplo oficial `12.ABC.345/01DE-35`).
 - Permissões por papel: ações só do dono usam `requireOwner(auth, '<ação>')` (403 com mensagem em português).
-- Resultados do painel (01/12/2026, antecipado do marco 2): `GET /api/dashboard/financial`, só o dono; lucro **bruto** (venda − compra − preparação), sem impostos nem despesas fixas.
+- Resultados do painel (01/12/2026, antecipado do marco 2): `GET /api/dashboard/financial`, só o dono; lucro **bruto** (venda − compra − preparação) e lucro **líquido** (bruto − despesas fixas dos meses que começam no período), os dois antes de impostos e comissões.
+- `store_expenses` (migração `0014`): despesas fixas da loja por mês de competência (`reference_month`, sempre dia 1), categoria, descrição, valor. Só o dono vê e lança (`/api/expenses`, tela `/app/despesas`); pode excluir. "Copiar do mês anterior" só num mês vazio (trava por loja e mês). Sem recorrência automática nem contas a pagar.
 - Vendedor (decidido em 30/11/2026) vê só o valor do veículo: o servidor esconde valor de compra, custos, custo total e margem; entrada por compra e custos de preparação são só do dono.
 - Marco 2: `webhook_events` (único por `(gateway, event_id)`), contador de notas por loja e período.
 

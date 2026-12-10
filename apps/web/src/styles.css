@@ -1841,6 +1841,21 @@ a.stat:hover {
   margin: 0;
 }
 
+/* Navegação entre meses (despesas): ← Novembro de 2026 → */
+.month-nav h2 {
+  flex: 1;
+  text-align: center;
+}
+
+.month-nav h2::first-letter {
+  text-transform: uppercase;
+}
+
+.month-nav .button {
+  min-width: 2.75rem;
+  padding-inline: 0.75rem;
+}
+
 .section-head a {
   font-size: 0.9rem;
   font-weight: 500;
@@ -1979,6 +1994,7 @@ a.stat:hover {
 .viz {
   --series-1: #257de0;
   --series-2: #f47230;
+  --series-3: #00b894;
   --viz-grid: #e5e9f0;
   --viz-axis: var(--muted);
 }
@@ -1987,6 +2003,7 @@ a.stat:hover {
   .viz {
     --series-1: #338ced;
     --series-2: #e76624;
+    --series-3: #00a888;
     --viz-grid: #1f2937;
   }
 }
@@ -2023,6 +2040,10 @@ a.stat:hover {
   background: var(--series-2);
 }
 
+.viz-swatch.series-3 {
+  background: var(--series-3);
+}
+
 .viz-plot {
   position: relative;
 }
@@ -2057,6 +2078,10 @@ a.stat:hover {
 
 .viz-bar.series-2 {
   fill: var(--series-2);
+}
+
+.viz-bar.series-3 {
+  fill: var(--series-3);
 }
 
 .viz-hover-band {

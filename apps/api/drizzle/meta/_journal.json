@@ -99,6 +99,13 @@
       "when": 1796865809031,
       "tag": "0013_encrypt_crv_security_code",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796867714055,
+      "tag": "0014_store_expenses",
+      "breakpoints": true
     }
   ]
 }

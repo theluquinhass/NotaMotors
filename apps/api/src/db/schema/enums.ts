@@ -87,3 +87,14 @@ export const issuanceStatus = pgEnum('issuance_status', [
   'failed',
   'cancelled',
 ]);
+
+/** Categoria da despesa fixa da loja (organização e relatório; sem efeito fiscal). */
+export const expenseCategory = pgEnum('expense_category', [
+  'rent',
+  'payroll',
+  'utilities',
+  'marketing',
+  'services',
+  'bank_fees',
+  'other',
+]);

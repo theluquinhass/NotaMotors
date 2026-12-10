@@ -77,6 +77,14 @@ export class FinancialService {
             where pc.store_id = ${store} and pc.incurred_on between ${from} and ${to}`,
       );
 
+      // Despesas são por mês: contam os meses que começam dentro do período.
+      const [expenses] = await rows<{ amount: string }>(
+        tx,
+        sql`select coalesce(sum(x.amount), 0)::text as amount
+            from store_expenses x
+            where x.store_id = ${store} and x.reference_month between ${from} and ${to}`,
+      );
+
       const [stock] = await rows<{
         count: number;
         capital: string;
@@ -97,7 +105,12 @@ export class FinancialService {
             from open_entries`,
       );
 
-      const monthly = await rows<{ month: string; revenue: string; profit: string }>(
+      const monthly = await rows<{
+        month: string;
+        revenue: string;
+        profit: string;
+        expenses: string;
+      }>(
         tx,
         sql`with months as (
               select generate_series(
@@ -109,7 +122,9 @@ export class FinancialService {
             select to_char(m.month, 'YYYY-MM') as month,
               coalesce(sum(s.price), 0)::text as revenue,
               coalesce(sum(s.price - ${ENTRY_COST(sql`s.stock_entry_id`, sql`s.store_id`)}), 0)::text
-                as profit
+                as profit,
+              coalesce((select sum(x.amount) from store_expenses x
+                where x.store_id = ${store} and x.reference_month = m.month), 0)::text as expenses
             from months m
             left join sales s
               on s.store_id = ${store} and s.status = 'confirmed'
@@ -120,6 +135,7 @@ export class FinancialService {
 
       const revenue = money(sales!.revenue);
       const cost = money(sales!.cost);
+      const expenseTotal = money(expenses!.amount);
       return {
         period: { key: period, from: bounds!.from, to: bounds!.to },
         sales: {
@@ -132,6 +148,8 @@ export class FinancialService {
         },
         purchases: { count: purchases!.count, amount: money(purchases!.amount) },
         preparationCosts: money(prep!.amount),
+        expenses: expenseTotal,
+        netProfit: revenue - cost - expenseTotal,
         stock: {
           count: stock!.count,
           capital: money(stock!.capital),
@@ -142,6 +160,8 @@ export class FinancialService {
           month: m.month,
           revenue: money(m.revenue),
           grossProfit: money(m.profit),
+          expenses: money(m.expenses),
+          netProfit: money(m.profit) - money(m.expenses),
         })),
       };
     });

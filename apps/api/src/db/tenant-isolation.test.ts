@@ -15,6 +15,7 @@ import {
   stockEntries,
   storeInvites,
   storeTaxRegimes,
+  storeExpenses,
   stores,
   subscriptions,
   vehicles,
@@ -97,6 +98,13 @@ describe('tenant isolation (RLS)', () => {
           amount: '100.00',
           incurredOn: '2026-11-01',
         });
+        await tx.insert(storeExpenses).values({
+          storeId,
+          category: 'rent',
+          description: 'Despesa fictícia',
+          amount: '500.00',
+          referenceMonth: '2026-11-01',
+        });
         const [sale] = await tx
           .insert(sales)
           .values({
@@ -161,6 +169,7 @@ describe('tenant isolation (RLS)', () => {
       expect(await tx.select().from(salePayments)).toEqual([]);
       expect(await tx.select().from(storeInvites)).toEqual([]);
       expect(await tx.select().from(invoiceIssuances)).toEqual([]);
+      expect(await tx.select().from(storeExpenses)).toEqual([]);
     });
     // Fora de transação nenhuma, também nada.
     expect(await app.select().from(stores)).toEqual([]);
@@ -182,6 +191,7 @@ describe('tenant isolation (RLS)', () => {
       expect((await tx.select().from(salePayments)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(storeInvites)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(invoiceIssuances)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(storeExpenses)).map((r) => r.storeId)).toEqual([storeA]);
     });
   });
 
@@ -225,6 +235,37 @@ describe('tenant isolation (RLS)', () => {
         tx
           .insert(storeTaxRegimes)
           .values({ storeId: storeB, regime: 'regular', validFrom: '2030-01-01' }),
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(asPgError(error).code).toBe(PG_INSUFFICIENT_PRIVILEGE);
+  });
+
+  it('store A cannot insert, change or delete expenses of store B', async () => {
+    await asA(async (tx) => {
+      const changed = await tx
+        .update(storeExpenses)
+        .set({ amount: '1.00' })
+        .where(eq(storeExpenses.storeId, storeB))
+        .returning();
+      expect(changed).toEqual([]);
+      const deleted = await tx
+        .delete(storeExpenses)
+        .where(eq(storeExpenses.storeId, storeB))
+        .returning();
+      expect(deleted).toEqual([]);
+    });
+    let error: unknown;
+    try {
+      await asA((tx) =>
+        tx.insert(storeExpenses).values({
+          storeId: storeB,
+          category: 'rent',
+          description: 'Invasão',
+          amount: '1.00',
+          referenceMonth: '2026-11-01',
+        }),
       );
     } catch (e) {
       error = e;

@@ -13,7 +13,8 @@ export const FINANCIAL_PERIOD_LABELS: Record<FinancialPeriod, string> = {
 
 /**
  * Resultados da loja (só o dono vê). Lucro BRUTO: preço de venda menos o custo do veículo
- * (compra + preparação), antes de impostos, comissões e despesas fixas (ainda não registradas).
+ * (compra + preparação). Lucro LÍQUIDO: bruto menos as despesas fixas dos meses do período.
+ * Os dois antes de impostos e comissões.
  */
 export interface FinancialSummaryResponse {
   period: { key: FinancialPeriod; from: string; to: string };
@@ -29,6 +30,13 @@ export interface FinancialSummaryResponse {
   purchases: { count: number; amount: Money };
   /** Custos de preparação lançados no período. */
   preparationCosts: Money;
+  /**
+   * Despesas fixas dos meses que começam dentro do período (são lançadas por mês). Em
+   * "Últimos 90 dias", conta 3 meses; em "Este mês", o mês inteiro.
+   */
+  expenses: Money;
+  /** Lucro bruto − despesas fixas. */
+  netProfit: Money;
   /** Estoque agora (disponível ou reservado). */
   stock: {
     count: number;
@@ -39,5 +47,11 @@ export interface FinancialSummaryResponse {
     potentialProfit: Money;
   };
   /** Últimos 6 meses, do mais antigo ao atual. `month` = AAAA-MM. */
-  monthly: { month: string; revenue: Money; grossProfit: Money }[];
+  monthly: {
+    month: string;
+    revenue: Money;
+    grossProfit: Money;
+    expenses: Money;
+    netProfit: Money;
+  }[];
 }

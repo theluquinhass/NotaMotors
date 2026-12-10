@@ -6,6 +6,7 @@ export interface MonthPoint {
   month: string;
   revenue: Money;
   grossProfit: Money;
+  netProfit: Money;
 }
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -70,8 +71,8 @@ function useWidth() {
 }
 
 /**
- * Faturamento × lucro bruto por mês (barras agrupadas, um eixo só, em reais).
- * Duas séries: legenda sempre visível, dica ao passar o mouse e tabela equivalente.
+ * Faturamento, lucro bruto e lucro líquido por mês (barras agrupadas, um eixo só, em reais).
+ * Três séries: legenda sempre visível, dica ao passar o mouse e tabela equivalente.
  */
 export function RevenueChart({ data }: { data: MonthPoint[] }) {
   const id = useId();
@@ -81,7 +82,7 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
   const H = Math.round(Math.min(280, Math.max(190, W * 0.3)));
 
   const max = niceCeil(Math.max(0, ...data.flatMap((d) => [d.revenue, d.grossProfit])));
-  const minRaw = Math.min(0, ...data.map((d) => d.grossProfit));
+  const minRaw = Math.min(0, ...data.flatMap((d) => [d.grossProfit, d.netProfit]));
   const min = minRaw < 0 ? -niceCeil(-minRaw) : 0;
   const span = max - min || 1;
   const plotW = W - PAD.left - PAD.right;
@@ -89,7 +90,7 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
   const y = (v: number) => PAD.top + ((max - v) / span) * plotH;
   const base = y(0);
   const groupW = plotW / Math.max(1, data.length);
-  const barW = Math.min(22, groupW * 0.3);
+  const barW = Math.min(18, groupW * 0.24);
   const ticks = [max, max / 2, 0, ...(min < 0 ? [min] : [])].filter(
     (v, i, all) => all.indexOf(v) === i,
   );
@@ -107,6 +108,10 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
           <span className="viz-swatch series-2" aria-hidden="true" />
           Lucro bruto
         </li>
+        <li>
+          <span className="viz-swatch series-3" aria-hidden="true" />
+          Lucro líquido
+        </li>
       </ul>
 
       <div className="viz-plot" ref={plotRef}>
@@ -119,7 +124,8 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
           onMouseLeave={() => setHover(null)}
         >
           <title id={`${id}-title`}>
-            Faturamento e lucro bruto nos últimos {data.length} meses (valores na tabela abaixo)
+            Faturamento, lucro bruto e lucro líquido nos últimos {data.length} meses (valores na
+            tabela abaixo)
           </title>
 
           {ticks.map((t) => (
@@ -131,16 +137,21 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
                 y1={y(t)}
                 y2={y(t)}
               />
-              <text className="viz-axis" x={PAD.left - 8} y={y(t)} textAnchor="end" dy="0.32em">
-                {compactBrl(t)}
-              </text>
+              {/* Prejuízo pequeno: o rótulo negativo colaria no "R$ 0"; a linha fica, o texto não. */}
+              {t < 0 && y(t) - base < 16 ? null : (
+                <text className="viz-axis" x={PAD.left - 8} y={y(t)} textAnchor="end" dy="0.32em">
+                  {compactBrl(t)}
+                </text>
+              )}
             </g>
           ))}
 
           {data.map((d, i) => {
             const cx = PAD.left + groupW * i + groupW / 2;
-            const x1 = cx - barW - 1;
-            const x2 = cx + 1;
+            // Três barras com 2px de espaço entre elas, centradas no mês.
+            const x1 = cx - barW * 1.5 - 2;
+            const x2 = cx - barW / 2;
+            const x3 = cx + barW / 2 + 2;
             return (
               <g key={d.month}>
                 {hover === i ? (
@@ -155,6 +166,7 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
                 ) : null}
                 <path className="viz-bar series-1" d={barPath(x1, barW, base, y(d.revenue))} />
                 <path className="viz-bar series-2" d={barPath(x2, barW, base, y(d.grossProfit))} />
+                <path className="viz-bar series-3" d={barPath(x3, barW, base, y(d.netProfit))} />
                 <text className="viz-axis" x={cx} y={H - 8} textAnchor="middle">
                   {/* Tela estreita: só o mês ("nov"); o ano completo fica na dica e na tabela. */}
                   {groupW < 60 ? monthLabel(d.month).slice(0, 3) : monthLabel(d.month)}
@@ -191,6 +203,10 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
               <span className="viz-swatch series-2" aria-hidden="true" />
               Lucro bruto <b>{formatBrl(hovered.grossProfit)}</b>
             </span>
+            <span>
+              <span className="viz-swatch series-3" aria-hidden="true" />
+              Lucro líquido <b>{formatBrl(hovered.netProfit)}</b>
+            </span>
           </div>
         ) : null}
       </div>
@@ -203,6 +219,7 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
               <th scope="col">Mês</th>
               <th scope="col">Faturamento</th>
               <th scope="col">Lucro bruto</th>
+              <th scope="col">Lucro líquido</th>
             </tr>
           </thead>
           <tbody>
@@ -212,6 +229,9 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
                 <td>{formatBrl(d.revenue)}</td>
                 <td className={d.grossProfit < 0 ? 'negative' : undefined}>
                   {formatBrl(d.grossProfit)}
+                </td>
+                <td className={d.netProfit < 0 ? 'negative' : undefined}>
+                  {formatBrl(d.netProfit)}
                 </td>
               </tr>
             ))}

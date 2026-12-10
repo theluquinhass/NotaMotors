@@ -1,5 +1,31 @@
 # Progresso
 
+## 09/12/2026 · Sessão 37 · Despesas fixas e lucro líquido
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Bloco:** marco 2, métricas (antecipado a pedido). Aprovado na sessão: tabela nova `store_expenses`.
+
+**Feito**
+
+- Migração `0014_store_expenses`, com RLS e teste de isolamento. A despesa conta por **mês de competência** (`reference_month`), não por dia: é mais fiel a aluguel e salário e simplifica o painel. Mudança em relação à proposta, que falava em data.
+- API `/api/expenses`, só do dono:
+  - listar o mês com o total;
+  - lançar, editar e excluir;
+  - "copiar do mês anterior", que só funciona num mês vazio. A trava por loja e mês impede cópia dupla com dois cliques ao mesmo tempo, e há teste disso;
+  - mês no futuro → 422.
+- Painel:
+  - cards "Despesas fixas" e "Lucro líquido" (com margem);
+  - o gráfico de 6 meses ganhou a série "Lucro líquido", na cor aqua do slot 3 da paleta, validada no claro e no escuro;
+  - o rótulo negativo pequeno do eixo deixou de colar no "R$ 0";
+  - link "Lançar despesas fixas".
+- Tela `/app/despesas` (menu "Despesas", só para o dono): navegação entre meses, total, formulário, exclusão com confirmação e cópia do mês anterior.
+- Testes: schema, API (11 casos, incluindo vendedor 403 e isolamento), painel e telas (9 casos). Conferido no navegador com a conta de teste: despesas de novembro (R$ 11.730) copiadas para dezembro; em "Mês passado", lucro bruto de R$ 15.400 e líquido de R$ 3.670.
+
+**Próximo passo**
+
+Configurar a publicação (Fly.io + Neon). Depois, se fizer falta: despesa recorrente automática ou comissão do vendedor.
+
 ## 09/12/2026 · Sessão 36 · Emitir nota na venda
 
 **Horas:** ≈ 1,5 h (ajustar com o tempo real)

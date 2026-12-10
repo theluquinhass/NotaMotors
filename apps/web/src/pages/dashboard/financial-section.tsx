@@ -108,6 +108,28 @@ export function FinancialSection() {
               }
             />
             <Money
+              label="Despesas fixas"
+              value={formatBrl(s.expenses)}
+              hint={s.expenses > 0 ? 'Aluguel, salários e outras' : 'Nenhuma lançada'}
+            />
+            <Money
+              label="Lucro líquido"
+              value={formatBrl(s.netProfit)}
+              tone={s.netProfit < 0 ? 'negative' : s.netProfit > 0 ? 'positive' : undefined}
+              hint={
+                s.sales.revenue > 0
+                  ? `Margem de ${percent(s.netProfit, s.sales.revenue)}`
+                  : 'Bruto − despesas fixas'
+              }
+            />
+          </div>
+          <p className="list-meta financial-expenses-link">
+            <Link to="/app/despesas">Lançar despesas fixas</Link>
+          </p>
+
+          <h3 className="financial-subtitle">Vendas, compras e estoque</h3>
+          <div className="money-grid secondary">
+            <Money
               label="Ticket médio"
               value={s.sales.averageTicket !== null ? formatBrl(s.sales.averageTicket) : '—'}
               hint="Preço médio por venda"
@@ -117,10 +139,6 @@ export function FinancialSection() {
               value={formatBrl(s.sales.cost)}
               hint="Compra + preparação"
             />
-          </div>
-
-          <h3 className="financial-subtitle">Compras e estoque</h3>
-          <div className="money-grid secondary">
             <Money
               label="Compras"
               value={formatBrl(s.purchases.amount)}
@@ -148,8 +166,9 @@ export function FinancialSection() {
           <RevenueChart data={s.monthly} />
 
           <p className="field-hint financial-note">
-            Lucro bruto = preço de venda − (compra + preparação do veículo), antes de impostos,
-            comissões e despesas fixas da loja, que ainda não são registradas no sistema.
+            Lucro bruto = preço de venda − (compra + preparação do veículo). Lucro líquido = lucro
+            bruto − despesas fixas dos meses do período (em “Este mês”, o mês inteiro). Os dois
+            antes de impostos e comissões.
           </p>
         </>
       ) : null}

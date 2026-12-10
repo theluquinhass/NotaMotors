@@ -19,3 +19,4 @@ export * from './sales.js';
 export * from './team.js';
 export * from './dashboard.js';
 export * from './invoice-issuance.js';
+export * from './expenses.js';

@@ -1,8 +1,9 @@
-import type {
-  FinancialSummaryResponse,
-  PartyResponse,
-  SaleResponse,
-  StockEntryDetailResponse,
+import {
+  shiftMonth,
+  type FinancialSummaryResponse,
+  type PartyResponse,
+  type SaleResponse,
+  type StockEntryDetailResponse,
 } from '@notamotors/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -94,6 +95,13 @@ describe('financial summary (dashboard)', () => {
     await buy(browser, seller.id, '30.000,00', '35.000,00');
     const sale = await sell(browser, sold.id, buyer.id, '50.000,00');
     await browser.post(`/sales/${sale.id}/confirm`);
+    // Despesas fixas: 2 no mês atual e 1 no anterior (fora de "Este mês").
+    const month = today.slice(0, 7);
+    const expense = (amount: string, m = month) =>
+      browser.post('/expenses', { category: 'rent', description: 'Aluguel', amount, month: m });
+    await expense('3.000,00');
+    await expense('499,95');
+    await expense('1.000,00', shiftMonth(month, -1));
 
     const s = await summary(browser);
     expect(s.period).toMatchObject({ key: 'month', to: today });
@@ -106,6 +114,8 @@ describe('financial summary (dashboard)', () => {
     });
     expect(s.purchases).toEqual({ count: 2, amount: 7_000_000 });
     expect(s.preparationCosts).toBe(100_050);
+    expect(s.expenses).toBe(349_995);
+    expect(s.netProfit).toBe(899_950 - 349_995);
     expect(s.stock).toEqual({
       count: 1,
       capital: 3_000_000,
@@ -114,10 +124,17 @@ describe('financial summary (dashboard)', () => {
     });
     expect(s.monthly).toHaveLength(6);
     expect(s.monthly.at(-1)).toEqual({
-      month: today.slice(0, 7),
+      month,
       revenue: 5_000_000,
       grossProfit: 899_950,
+      expenses: 349_995,
+      netProfit: 549_955,
     });
+    expect(s.monthly.at(-2)).toMatchObject({ expenses: 100_000, netProfit: -100_000 });
+    expect((await summary(browser, '?period=year')).expenses).toBe(
+      // "Este ano" inclui o mês anterior só se ele for do mesmo ano.
+      month.endsWith('-01') ? 349_995 : 449_995,
+    );
   });
 
   it('drafts and cancelled sales do not count; a cancelled confirmed sale leaves the numbers', async () => {
@@ -165,6 +182,12 @@ describe('financial summary (dashboard)', () => {
       await buy(a.browser, seller.id, '5.000,00');
       const sale = await sell(a.browser, entry.id, buyer.id, '24.000,00');
       await a.browser.post(`/sales/${sale.id}/confirm`);
+      await a.browser.post('/expenses', {
+        category: 'rent',
+        description: 'Aluguel',
+        amount: '2.000,00',
+        month: today.slice(0, 7),
+      });
 
       const b = await signedUpOwner(api.baseUrl);
       const s = await summary(b.browser);
@@ -172,6 +195,7 @@ describe('financial summary (dashboard)', () => {
       expect(s.purchases).toEqual({ count: 0, amount: 0 });
       expect(s.stock).toEqual({ count: 0, capital: 0, pricedCount: 0, potentialProfit: 0 });
       expect(s.monthly.every((m) => m.revenue === 0)).toBe(true);
+      expect(s.expenses).toBe(0);
     });
   });
 

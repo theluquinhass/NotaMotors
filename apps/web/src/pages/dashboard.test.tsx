@@ -58,11 +58,15 @@ const financial = (period: string, revenue: number) => ({
     },
     purchases: { count: 3, amount: 12_000_000 },
     preparationCosts: 250_050,
+    expenses: 600_000,
+    netProfit: revenue - 8_500_000 - 600_000,
     stock: { count: 4, capital: 20_000_000, pricedCount: 3, potentialProfit: 2_100_000 },
     monthly: months.map((month, i) => ({
       month,
       revenue: i === 5 ? revenue : 0,
       grossProfit: i === 5 ? revenue - 8_500_000 : 0,
+      expenses: 600_000,
+      netProfit: i === 5 ? revenue - 8_500_000 - 600_000 : -600_000,
     })),
   },
 });
@@ -121,7 +125,14 @@ describe('dashboard', () => {
     expect(screen.getByText('Margem de 15%')).toBeTruthy();
     expect(screen.getByText('R$ 2.500,50')).toBeTruthy(); // despesas de preparação
     expect(screen.getByText('R$ 21.000,00')).toBeTruthy(); // lucro potencial do estoque
-    expect(screen.getByRole('img', { name: /Faturamento e lucro bruto/ })).toBeTruthy();
+    // Despesas fixas 6.000 → lucro líquido 15.000 − 6.000 = 9.000 (margem de 9%).
+    expect(screen.getAllByText('R$ 6.000,00').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('R$ 9.000,00')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Margem de 9%')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Lançar despesas fixas' })).toBeTruthy();
+    expect(
+      screen.getByRole('img', { name: /Faturamento, lucro bruto e lucro líquido/ }),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('link', { name: 'Mês passado' }));
     expect((await screen.findAllByText('R$ 35.000,00')).length).toBeGreaterThan(0); // 120.000 − 85.000

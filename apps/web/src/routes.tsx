@@ -13,6 +13,7 @@ import { SalesListPage } from './pages/sales/sales-list-page';
 import { SignupPage } from './pages/signup-page';
 import { AcceptInvitePage } from './pages/team/accept-invite-page';
 import { TeamPage } from './pages/team/team-page';
+import { ExpensesPage } from './pages/expenses/expenses-page';
 import { StockDetailPage } from './pages/stock/stock-detail-page';
 import { StockListPage } from './pages/stock/stock-list-page';
 import { StockPurchasePage } from './pages/stock/stock-purchase-page';
@@ -90,6 +91,10 @@ export const routes: RouteObject[] = [
   {
     path: '/app/veiculos/:id',
     element: <RequireAccess>{(me) => <VehicleFormPage me={me} />}</RequireAccess>,
+  },
+  {
+    path: '/app/despesas',
+    element: <RequireAccess>{(me) => <ExpensesPage me={me} />}</RequireAccess>,
   },
   {
     path: '/app/equipe',
