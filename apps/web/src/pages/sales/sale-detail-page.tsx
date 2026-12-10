@@ -252,7 +252,7 @@ export function SaleDetailPage({ me }: { me: MeResponse }) {
         ) : null}
 
         {s.status === 'confirmed' && isOwner ? (
-          <section className="card" aria-labelledby="cancel-title">
+          <section className="card danger-zone" aria-labelledby="cancel-title">
             <h2 id="cancel-title">Cancelar venda</h2>
             {s.payments.some((p) => p.tradeIn) ? (
               <p className="list-meta">
@@ -269,7 +269,11 @@ export function SaleDetailPage({ me }: { me: MeResponse }) {
               <>
                 <p className="list-meta">O veículo volta a ficar disponível no estoque.</p>
                 <div className="section-actions">
-                  <button type="button" className="button" onClick={() => setPanel('cancel')}>
+                  <button
+                    type="button"
+                    className="button danger"
+                    onClick={() => setPanel('cancel')}
+                  >
                     Cancelar venda
                   </button>
                 </div>

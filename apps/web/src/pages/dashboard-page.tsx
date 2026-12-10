@@ -11,6 +11,7 @@ import type { ComponentType, SVGProps } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api/client';
 import { AppLayout } from '../components/app-layout';
+import { VehicleThumb } from '../components/vehicle-thumb';
 import { ClockIcon, PlusIcon, SalesIcon, StockIcon } from '../components/icons';
 import { formatDate } from '../format';
 import { FinancialSection } from './dashboard/financial-section';
@@ -143,22 +144,27 @@ export function DashboardPage({ me }: { me: MeResponse }) {
           <ul className="list" aria-label="Veículos em estoque">
             {recent.map((e) => (
               <li key={e.id}>
-                <Link to={`/app/estoque/${e.id}`}>
-                  <span className="list-row">
-                    <span className="list-title">{vehicleTitle(e.vehicle)}</span>
-                    <StatusBadge status={e.status} />
-                  </span>
-                  <span className="list-row">
-                    <span className="list-meta">
-                      {[
-                        `${e.vehicle.manufactureYear}/${e.vehicle.modelYear}`,
-                        e.vehicle.plate ? formatPlate(e.vehicle.plate) : 'Sem placa',
-                        `Entrada em ${formatDate(e.entryDate)}`,
-                      ].join(' · ')}
+                <Link className="with-thumb" to={`/app/estoque/${e.id}`}>
+                  <VehicleThumb category={e.vehicle.category} />
+                  <span className="list-body">
+                    <span className="list-row">
+                      <span className="list-title">{vehicleTitle(e.vehicle)}</span>
+                      <StatusBadge status={e.status} />
                     </span>
-                    {e.askingPrice !== null ? (
-                      <span className="price">{formatBrl(e.askingPrice)}</span>
-                    ) : null}
+                    <span className="list-row">
+                      <span className="list-meta">
+                        {[
+                          `${e.vehicle.manufactureYear}/${e.vehicle.modelYear}`,
+                          e.vehicle.plate ? formatPlate(e.vehicle.plate) : 'Sem placa',
+                          `Entrada em ${formatDate(e.entryDate)}`,
+                        ].join(' · ')}
+                      </span>
+                      {e.askingPrice !== null ? (
+                        <span className="price">{formatBrl(e.askingPrice)}</span>
+                      ) : (
+                        <span className="price muted">Sem preço</span>
+                      )}
+                    </span>
                   </span>
                 </Link>
               </li>

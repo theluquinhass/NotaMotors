@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { AppLayout } from '../../components/app-layout';
+import { VehicleThumb } from '../../components/vehicle-thumb';
 import { vehicleMeta, vehicleTitle } from './vehicle-labels';
 
 export function VehiclesListPage({ me }: { me: MeResponse }) {
@@ -65,9 +66,12 @@ export function VehiclesListPage({ me }: { me: MeResponse }) {
           <ul className="list" aria-label="Veículos">
             {list.data.items.map((v) => (
               <li key={v.id}>
-                <Link to={`/app/veiculos/${v.id}`}>
-                  <span className="list-title">{vehicleTitle(v)}</span>
-                  <span className="list-meta">{vehicleMeta(v)}</span>
+                <Link className="with-thumb" to={`/app/veiculos/${v.id}`}>
+                  <VehicleThumb category={v.category} />
+                  <span className="list-body">
+                    <span className="list-title">{vehicleTitle(v)}</span>
+                    <span className="list-meta">{vehicleMeta(v)}</span>
+                  </span>
                 </Link>
               </li>
             ))}

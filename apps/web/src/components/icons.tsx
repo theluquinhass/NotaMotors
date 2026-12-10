@@ -55,6 +55,17 @@ export const CarIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const MotoIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="5.5" cy="16.5" r="3" />
+    <circle cx="18.5" cy="16.5" r="3" />
+    <path d="M5.5 16.5 9 10h5l2.5 6.5" />
+    <path d="M14 10l-1.5-3.5H15" />
+    <path d="M9 10 7.5 7.5H5" />
+    <path d="M16.5 16.5h2" />
+  </Svg>
+);
+
 export const PeopleIcon = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="9" cy="8" r="3.5" />

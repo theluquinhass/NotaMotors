@@ -55,6 +55,9 @@
   --focus: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent);
   --ease: 160ms ease;
   --sidebar-width: 248px;
+  /* Largura útil do conteúdo e margem lateral das páginas do app */
+  --content-max: 1200px;
+  --page-gutter: 2.5rem;
 
   color-scheme: light dark;
   font-family:
@@ -192,7 +195,8 @@ fieldset {
 .auth {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  /* Em tela muito larga o formulário para de crescer e a faixa da marca fica com o resto. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(52%, 760px));
 }
 
 .auth-aside {
@@ -201,7 +205,7 @@ fieldset {
   flex-direction: column;
   justify-content: space-between;
   gap: 2rem;
-  padding: 3rem;
+  padding: 3rem clamp(3rem, 6vw, 7rem);
   color: #e2e8f0;
   background:
     radial-gradient(circle at 15% 10%, rgb(96 165 250 / 0.35), transparent 45%),
@@ -225,7 +229,7 @@ fieldset {
 .auth-aside-title {
   max-width: 24ch;
   margin: 0 0 1.5rem;
-  font-size: 2rem;
+  font-size: clamp(2rem, 2.4vw, 2.75rem);
   line-height: 1.2;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -264,7 +268,7 @@ fieldset {
 
 .auth-card {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -492,17 +496,44 @@ fieldset {
   z-index: 10;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 0.75rem;
-  min-height: 3.5rem;
-  padding: 0.6rem 2rem;
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: blur(8px);
+  min-height: 3.75rem;
+  /* Mesmas bordas do conteúdo (.app-main), também em tela muito larga. */
+  padding: 0.6rem max(var(--page-gutter), calc((100% - var(--content-max)) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(10px);
 }
 
 .topbar-brand,
 .menu-toggle {
   display: none;
+}
+
+/* Onde a pessoa está: "Loja Teste / Estoque". */
+.topbar-context {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0 auto 0 0;
+  font-size: 0.9rem;
+}
+
+.topbar-store {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-sep {
+  color: var(--border-strong);
+}
+
+.topbar-section {
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .banner {
@@ -512,17 +543,18 @@ fieldset {
   gap: 0.4rem;
   margin: 0;
   padding: 0.3rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
   border-radius: 999px;
   background: var(--primary-soft);
   color: var(--primary-soft-text);
-  font-size: 0.85rem;
-  font-weight: 500;
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 .app-main {
-  max-width: 1040px;
+  max-width: calc(var(--content-max) + 2 * var(--page-gutter));
   margin: 0 auto;
-  padding: 0.75rem 2rem 3rem;
+  padding: 1.75rem var(--page-gutter) 3.5rem;
 }
 
 .backdrop {
@@ -563,11 +595,14 @@ fieldset {
   }
 
   .topbar {
-    justify-content: flex-start;
     padding: 0.6rem 1rem;
     background: var(--surface);
-    border-bottom: 1px solid var(--border);
     backdrop-filter: none;
+  }
+
+  /* No celular a marca ocupa o lugar do contexto; o título da página já diz onde se está. */
+  .topbar-context {
+    display: none;
   }
 
   .menu-toggle {
@@ -590,6 +625,12 @@ fieldset {
 
   .app-main {
     padding: 1.25rem 1rem 2.5rem;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1200px) {
+  :root {
+    --page-gutter: 1.75rem;
   }
 }
 
@@ -830,6 +871,36 @@ input[type='checkbox'] {
   margin-top: 0.5rem;
 }
 
+/*
+ * Formulário longo (cadastros, entrada, venda): os botões ficam presos ao pé da tela enquanto
+ * se preenche, e voltam ao lugar no fim do formulário. Ocupa a largura toda do cartão.
+ */
+form.form-wide > .form-actions,
+form.form-wide > fieldset > .form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 1.25rem -1.5rem -1.5rem;
+  padding: 0.85rem 1.5rem;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+@media (max-width: 480px) {
+  form.form-wide > .form-actions,
+  form.form-wide > fieldset > .form-actions {
+    margin: 1rem -1.15rem -1.15rem;
+    padding: 0.75rem 1.15rem;
+  }
+
+  form.form-wide > .form-actions .button,
+  form.form-wide > fieldset > .form-actions .button {
+    flex: 1;
+  }
+}
+
 /* ==========================================================================
    Botões
    ========================================================================== */
@@ -919,6 +990,17 @@ input[type='checkbox'] {
   color: var(--danger);
 }
 
+/* Ação que desfaz algo importante (cancelar venda): contorno vermelho, sem chamar mais atenção que a ação principal. */
+.button.danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border-strong));
+  color: var(--danger);
+}
+
+.button.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 /* Valor com uma ação ao lado (ex.: código mascarado + "Mostrar"). */
 .inline-actions {
   display: inline-flex;
@@ -942,6 +1024,22 @@ input[type='checkbox'] {
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
   padding: 1.5rem;
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 1.15rem;
+  }
+}
+
+/* Seção com ação perigosa, separada das demais. */
+.card.danger-zone {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+  background: color-mix(in srgb, var(--danger-soft) 45%, var(--surface));
+}
+
+.card.danger-zone h2 {
+  color: var(--danger);
 }
 
 .card p {
@@ -1177,6 +1275,82 @@ input[type='checkbox'] {
   gap: 1rem;
 }
 
+/* Linha com ícone do veículo à esquerda. */
+.list a.with-thumb {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 1rem;
+}
+
+.list-body {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.list-thumb {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.list-thumb.motorcycle {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.price.muted {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.85rem;
+}
+
+.filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35rem;
+  margin-left: 0.4rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  color: var(--neutral-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.filters a[aria-current='page'] .filter-count {
+  background: color-mix(in srgb, var(--primary-text) 22%, transparent);
+  color: var(--primary-text);
+}
+
+@media (max-width: 480px) {
+  .list a.with-thumb {
+    column-gap: 0.75rem;
+    padding-left: 0.9rem;
+  }
+
+  /* Celular: texto da linha com a largura toda e o preço logo abaixo, em vez de espremer. */
+  .list-body .list-row:last-child {
+    flex-wrap: wrap;
+    row-gap: 0.15rem;
+  }
+
+  .list-body .list-row:last-child .list-meta {
+    flex-basis: 100%;
+  }
+
+  .list-thumb {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
 .empty {
   display: grid;
   justify-items: center;
@@ -1262,9 +1436,9 @@ input[type='checkbox'] {
 
 .details {
   display: grid;
-  /* 9rem: duas colunas mesmo no celular. */
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-  gap: 1rem 1.5rem;
+  /* Colunas largas o bastante para "Quilometragem na entrada" caber numa linha. */
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 1.1rem 1.5rem;
   margin: 0;
 }
 
@@ -1274,17 +1448,27 @@ input[type='checkbox'] {
 
 .details dt {
   color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 0.15rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  margin-bottom: 0.2rem;
 }
 
 .details dd {
   margin: 0;
-  font-weight: 500;
-  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  /* Só quebra palavra longa (chassi, chave de nota) se ela não couber inteira na coluna. */
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+/* Celular: sempre duas colunas. */
+@media (max-width: 480px) {
+  .details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem 1rem;
+  }
 }
 
 .history {
@@ -1514,15 +1698,20 @@ input[type='checkbox'] {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
   margin-bottom: 1.5rem;
 }
 
+/* Ícone à esquerda, número e rótulo empilhados à direita: compacto e fácil de bater o olho. */
 .stat {
   display: grid;
-  gap: 0.35rem;
-  padding: 1.15rem 1.25rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 0.9rem;
+  row-gap: 0.1rem;
+  padding: 1rem 1.15rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1543,10 +1732,11 @@ a.stat:hover {
 }
 
 .stat-icon {
+  grid-row: 1 / span 2;
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: var(--radius-sm);
   background: var(--primary-soft);
   color: var(--primary);
@@ -1568,7 +1758,8 @@ a.stat:hover {
 }
 
 .stat-value {
-  font-size: 1.85rem;
+  align-self: end;
+  font-size: 1.6rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -1578,6 +1769,47 @@ a.stat:hover {
 .stat-label {
   color: var(--muted);
   font-size: 0.88rem;
+}
+
+.stat > .stat-label {
+  align-self: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .stats {
+    gap: 0.6rem;
+  }
+
+  /* Celular: 2×2, com o ícone em cima para caber o rótulo. */
+  .stat {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.85rem;
+  }
+
+  .stat-icon {
+    grid-row: auto;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .stat-value {
+    font-size: 1.4rem;
+  }
+
+  .stat > .stat-label {
+    white-space: normal;
+    font-size: 0.8rem;
+  }
 }
 
 .quick-actions {
@@ -1635,8 +1867,62 @@ a.stat:hover {
 
 .money-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75rem;
+}
+
+/* Resultado das vendas em destaque; compras e estoque num bloco mais discreto. */
+.money-grid.primary .money-stat {
+  padding: 1.1rem 1.15rem;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.money-grid.primary .money-value {
+  font-size: 1.5rem;
+}
+
+.money-grid.secondary .money-value {
+  font-size: 1.1rem;
+}
+
+.financial-subtitle {
+  margin: 1.5rem 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 1000px) {
+  .money-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .money-grid {
+    gap: 0.5rem;
+  }
+
+  .money-stat,
+  .money-grid.primary .money-stat {
+    padding: 0.75rem;
+  }
+
+  .money-grid.primary .money-value {
+    font-size: 1.15rem;
+  }
+
+  .money-grid.secondary .money-value {
+    font-size: 1rem;
+  }
+
+  .money-stat .stat-label,
+  .money-hint {
+    font-size: 0.75rem;
+  }
 }
 
 .money-stat {
@@ -1749,8 +2035,8 @@ a.stat:hover {
 
 .viz-axis {
   fill: var(--viz-axis);
-  /* Unidades do viewBox (640 de largura): o SVG escala com a tela, ~13px num painel largo. */
-  font-size: 9px;
+  /* O SVG é desenhado na largura real (RevenueChart mede), então isto é tamanho de tela. */
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 

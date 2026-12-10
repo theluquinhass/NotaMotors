@@ -26,7 +26,8 @@ describe('route protection (decided by the server)', () => {
     });
     renderApp('/app');
     expect(await screen.findByText('Teste grátis: 9 dias restantes')).toBeTruthy();
-    expect(screen.getByText('Auto Teste')).toBeTruthy();
+    // Nome da loja no menu lateral e na barra de topo.
+    expect(screen.getAllByText('Auto Teste')).toHaveLength(2);
     expect(await screen.findByText(/Para emitir nota fiscal/)).toBeTruthy();
   });
 

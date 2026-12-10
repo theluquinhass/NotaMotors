@@ -54,6 +54,13 @@ const NAV: NavItem[] = [
   { to: '/app/equipe', label: 'Equipe', icon: TeamIcon },
 ];
 
+/** Seção do menu que contém a rota atual (a mais específica), para a barra de topo. */
+function currentSection(pathname: string): NavItem | undefined {
+  return NAV.filter(({ to, end }) =>
+    end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`),
+  ).sort((a, b) => b.to.length - a.to.length)[0];
+}
+
 /** Iniciais para o avatar: "Maria Teste" → "MT". */
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -73,6 +80,7 @@ export function AppLayout({ me, children }: { me: MeResponse; children: ReactNod
   const [openAt, setOpenAt] = useState<string | null>(null);
   const open = openAt === location.pathname;
   const setOpen = (value: boolean) => setOpenAt(value ? location.pathname : null);
+  const section = currentSection(location.pathname);
 
   useEffect(() => {
     if (!open) return;
@@ -148,6 +156,17 @@ export function AppLayout({ me, children }: { me: MeResponse; children: ReactNod
             <LogoMark className="logo" width={26} height={26} />
             <span className="topbar-brand-name">{PRODUCT_NAME}</span>
           </span>
+          <p className="topbar-context">
+            <span className="topbar-store">{me.store.name}</span>
+            {section && (
+              <>
+                <span className="topbar-sep" aria-hidden="true">
+                  /
+                </span>
+                <span className="topbar-section">{section.label}</span>
+              </>
+            )}
+          </p>
           <AccessBanner access={me.access} />
         </header>
         <main className="app-main">{children}</main>

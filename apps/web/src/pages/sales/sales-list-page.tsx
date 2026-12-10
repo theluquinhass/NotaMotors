@@ -10,6 +10,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
+import { useListTotals } from '../../api/use-list-totals';
 import { AppLayout } from '../../components/app-layout';
 import { formatDate } from '../../format';
 import { vehicleTitle } from '../vehicles/vehicle-labels';
@@ -40,6 +41,7 @@ export function SalesListPage({ me }: { me: MeResponse }) {
       api<SaleListResponse>(`/sales?${new URLSearchParams({ status, q, page: String(page) })}`),
     placeholderData: keepPreviousData,
   });
+  const totals = useListTotals('sales', SALE_FILTERS);
 
   const withParams = (next: { status?: SaleFilter; q?: string; page?: number }) => {
     const merged = { status, q, page: 1, ...next };
@@ -72,6 +74,11 @@ export function SalesListPage({ me }: { me: MeResponse }) {
             aria-current={f === status ? 'page' : undefined}
           >
             {FILTER_LABELS[f]}
+            {totals[f] !== undefined ? (
+              <span className="filter-count" aria-hidden="true">
+                {totals[f]}
+              </span>
+            ) : null}
           </Link>
         ))}
       </nav>

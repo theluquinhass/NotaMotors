@@ -85,7 +85,7 @@ export function FinancialSection() {
           <p className="list-meta financial-period">
             {formatDate(s.period.from)} a {formatDate(s.period.to)}
           </p>
-          <div className="money-grid">
+          <div className="money-grid primary">
             <Money
               label="Faturamento"
               value={formatBrl(s.sales.revenue)}
@@ -117,6 +117,10 @@ export function FinancialSection() {
               value={formatBrl(s.sales.cost)}
               hint="Compra + preparação"
             />
+          </div>
+
+          <h3 className="financial-subtitle">Compras e estoque</h3>
+          <div className="money-grid secondary">
             <Money
               label="Compras"
               value={formatBrl(s.purchases.amount)}

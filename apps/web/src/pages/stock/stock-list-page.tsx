@@ -10,7 +10,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
+import { useListTotals } from '../../api/use-list-totals';
 import { AppLayout } from '../../components/app-layout';
+import { VehicleThumb } from '../../components/vehicle-thumb';
 import { formatDate } from '../../format';
 import { vehicleTitle } from '../vehicles/vehicle-labels';
 import { StatusBadge } from './status-badge';
@@ -48,6 +50,7 @@ export function StockListPage({ me }: { me: MeResponse }) {
       api<StockListResponse>(`/stock?${new URLSearchParams({ status, q, page: String(page) })}`),
     placeholderData: keepPreviousData,
   });
+  const totals = useListTotals('stock', STOCK_FILTERS);
 
   const withParams = (next: { status?: StockFilter; q?: string; page?: number }) => {
     const merged = { status, q, page: 1, ...next };
@@ -83,6 +86,11 @@ export function StockListPage({ me }: { me: MeResponse }) {
             aria-current={f === status ? 'page' : undefined}
           >
             {FILTER_LABELS[f]}
+            {totals[f] !== undefined ? (
+              <span className="filter-count" aria-hidden="true">
+                {totals[f]}
+              </span>
+            ) : null}
           </Link>
         ))}
       </nav>
@@ -116,25 +124,30 @@ export function StockListPage({ me }: { me: MeResponse }) {
           <ul className="list" aria-label="Veículos no estoque">
             {list.data.items.map((e) => (
               <li key={e.id}>
-                <Link to={`/app/estoque/${e.id}`}>
-                  <span className="list-row">
-                    <span className="list-title">{vehicleTitle(e.vehicle)}</span>
-                    <StatusBadge status={e.status} />
-                  </span>
-                  <span className="list-row">
-                    <span className="list-meta">
-                      {[
-                        `${e.vehicle.manufactureYear}/${e.vehicle.modelYear}`,
-                        e.vehicle.plate ? formatPlate(e.vehicle.plate) : 'Sem placa',
-                        `Entrada em ${formatDate(e.entryDate)}`,
-                        e.reservedParty ? `Reservado para ${e.reservedParty.name}` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                <Link className="with-thumb" to={`/app/estoque/${e.id}`}>
+                  <VehicleThumb category={e.vehicle.category} />
+                  <span className="list-body">
+                    <span className="list-row">
+                      <span className="list-title">{vehicleTitle(e.vehicle)}</span>
+                      <StatusBadge status={e.status} />
                     </span>
-                    {e.askingPrice !== null ? (
-                      <span className="price">{formatBrl(e.askingPrice)}</span>
-                    ) : null}
+                    <span className="list-row">
+                      <span className="list-meta">
+                        {[
+                          `${e.vehicle.manufactureYear}/${e.vehicle.modelYear}`,
+                          e.vehicle.plate ? formatPlate(e.vehicle.plate) : 'Sem placa',
+                          `Entrada em ${formatDate(e.entryDate)}`,
+                          e.reservedParty ? `Reservado para ${e.reservedParty.name}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                      {e.askingPrice !== null ? (
+                        <span className="price">{formatBrl(e.askingPrice)}</span>
+                      ) : (
+                        <span className="price muted">Sem preço</span>
+                      )}
+                    </span>
                   </span>
                 </Link>
               </li>

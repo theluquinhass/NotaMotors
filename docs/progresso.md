@@ -32,6 +32,71 @@
 
 Conferir as telas no navegador. Depois: despesas fixas (lucro líquido) ou publicação.
 
+## 09/12/2026 · Sessão 26 · Visual, entrega 3 de 3 (detalhes e formulários)
+
+**Horas:** ≈ 1 h (ajustar com o tempo real)
+
+Quase tudo em CSS compartilhado, para não mexer nos arquivos de estoque que a sessão do RENAVE acabou de alterar.
+
+**Feito**
+
+- Detalhes (`.details`): rótulos em letra normal (sem caixa alta), colunas de no mínimo 12rem (rótulos longos numa linha, chassi inteiro no desktop), valores em seminegrito; no celular, sempre 2 colunas.
+- Zona de perigo: seção "Cancelar venda" com fundo e borda vermelhos e botão `button danger` (`sale-detail-page.tsx`).
+- Formulários longos (`form.form-wide`: entrada por compra, venda, pessoa, veículo): botões Cancelar/Salvar presos ao pé da tela enquanto se preenche; no celular ocupam a largura toda.
+- Cartões com menos espaço interno no celular.
+- Prints conferidos com Chrome headless (a ferramenta de navegador travou).
+- `pnpm check` passando (318 testes).
+
+**Pendente**
+
+- Celular: o chassi (17 caracteres) ainda quebra em 2 linhas na coluna estreita; resolver fazendo o campo ocupar a linha toda em `stock-detail-page.tsx`.
+- Seção "Dados para o RENAVE": a lista de pendências encosta nos detalhes logo abaixo (falta espaço); é da sessão do RENAVE.
+- Lista de vendas sem ícone de carro/moto (a API não devolve o tipo).
+
+**Próximo passo**
+
+Revisar o visual com o dono da loja piloto. Depois, voltar à fila do marco 1 (publicação).
+
+## 09/12/2026 · Sessão 25 · Visual, entrega 2 de 3 (painel e listas)
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+**Feito**
+
+- Painel: os 4 números do topo ficaram compactos (ícone ao lado do número); 2 colunas até 1000px e 2×2 no celular.
+- Resultados: faturamento, lucro bruto, ticket médio e custo dos vendidos em destaque; compras, preparação, capital e lucro potencial num bloco "Compras e estoque" mais discreto. Grade de 4 → 2 colunas.
+- Gráfico de 6 meses desenhado na largura real (`ResizeObserver` em `RevenueChart`): texto do eixo com 12px de verdade, altura entre 190 e 280px; em tela estreita o eixo mostra só o mês ("nov").
+- Listas de estoque, veículos e "Em estoque agora": ícone de carro ou moto (`VehicleThumb`, `MotoIcon` novo); "Sem preço" quando não há preço anunciado; no celular o preço desce para baixo do texto.
+- Abas de estoque e vendas com o total de cada situação (`useListTotals`, mesma chave de consulta da lista, então a aba aberta não repete requisição). O número é só visual (`aria-hidden`); o nome da aba não muda.
+- Vendas ficaram sem ícone: a lista de vendas não traz o tipo do veículo e mudar a API não fazia parte desta entrega.
+- `pnpm check` passando (318 testes).
+
+**Próximo passo**
+
+Entrega 3: telas de detalhe e formulários (rótulos menores sem caixa alta, grade que não espreme, zona de perigo para cancelar/excluir, barra de ações fixa nos formulários longos). Combinar antes com a sessão do RENAVE, que está mexendo em `stock-detail-page.tsx` e `stock-purchase-page.tsx`.
+
+## 09/12/2026 · Sessão 24 · Visual, entrega 1 de 3 (estrutura)
+
+**Horas:** ≈ 1 h (ajustar com o tempo real)
+
+Revisão do visual a pedido, em 3 entregas: 1) estrutura, 2) painel e listas, 3) detalhes e formulários. Prints de antes em desktop, celular, claro e escuro.
+
+**Feito**
+
+- Barra de topo em todas as telas do app: "Loja / Seção" à esquerda (seção vinda do menu), selo de acesso à direita com borda (antes sumia no tema claro). Fundo de superfície com linha inferior; no celular continua com ☰ e marca.
+- Conteúdo mais largo: tokens `--content-max` (1200px) e `--page-gutter`; a barra de topo alinha com as bordas do conteúdo até em tela ultrawide.
+- Login/cadastro: em tela muito larga o formulário fica numa coluna de no máximo 760px e o título da marca cresce com a tela.
+- Teste ajustado: o nome da loja aparece no menu e na barra de topo.
+- Bloco: visual (fora dos blocos do marco 1). Sem dependência nova, sem mudança de dados.
+
+**Pendente**
+
+- ~~`pnpm check` falhava em `stock.test.tsx` (campo `documents` do trabalho do RENAVE).~~ Resolvido pela sessão do RENAVE; passa na entrega 2.
+
+**Próximo passo**
+
+Entrega 2: números do topo do painel compactos (2×2 no celular), faturamento e lucro em destaque, gráfico legível no celular, ícone carro/moto e contadores nas abas das listas.
+
 ## 01/12/2026 · Sessão 23 · Pesquisa RENAVE
 
 **Horas:** ≈ 0,5 h (ajustar com o tempo real)

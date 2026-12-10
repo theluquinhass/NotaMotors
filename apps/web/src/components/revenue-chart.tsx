@@ -1,5 +1,5 @@
 import { formatBrl, type Money } from '@notamotors/shared';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 export interface MonthPoint {
   /** AAAA-MM */
@@ -48,9 +48,26 @@ function barPath(x: number, w: number, yBase: number, yEnd: number): string {
   return `M${x},${yBase}V${yEnd - r}Q${x},${yEnd} ${x + r},${yEnd}H${x + w - r}Q${x + w},${yEnd} ${x + w},${yEnd - r}V${yBase}Z`;
 }
 
-const W = 640;
-const H = 200;
-const PAD = { top: 12, right: 8, bottom: 24, left: 56 };
+/** Largura usada antes de medir (e nos testes, sem ResizeObserver). */
+const DEFAULT_W = 640;
+const PAD = { top: 12, right: 8, bottom: 28, left: 64 };
+
+/** Largura real do elemento, para desenhar em pixels e o texto do eixo não encolher no celular. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(DEFAULT_W);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry?.contentRect.width ?? 0);
+      if (w > 0) setWidth(w);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 
 /**
  * Faturamento × lucro bruto por mês (barras agrupadas, um eixo só, em reais).
@@ -59,6 +76,9 @@ const PAD = { top: 12, right: 8, bottom: 24, left: 56 };
 export function RevenueChart({ data }: { data: MonthPoint[] }) {
   const id = useId();
   const [hover, setHover] = useState<number | null>(null);
+  const [plotRef, W] = useWidth();
+  // Mais alto em tela larga, sem passar de 280px nem ficar abaixo de 190px.
+  const H = Math.round(Math.min(280, Math.max(190, W * 0.3)));
 
   const max = niceCeil(Math.max(0, ...data.flatMap((d) => [d.revenue, d.grossProfit])));
   const minRaw = Math.min(0, ...data.map((d) => d.grossProfit));
@@ -89,9 +109,11 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
         </li>
       </ul>
 
-      <div className="viz-plot">
+      <div className="viz-plot" ref={plotRef}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
+          width={W}
+          height={H}
           role="img"
           aria-labelledby={`${id}-title`}
           onMouseLeave={() => setHover(null)}
@@ -133,8 +155,9 @@ export function RevenueChart({ data }: { data: MonthPoint[] }) {
                 ) : null}
                 <path className="viz-bar series-1" d={barPath(x1, barW, base, y(d.revenue))} />
                 <path className="viz-bar series-2" d={barPath(x2, barW, base, y(d.grossProfit))} />
-                <text className="viz-axis" x={cx} y={H - 6} textAnchor="middle">
-                  {monthLabel(d.month)}
+                <text className="viz-axis" x={cx} y={H - 8} textAnchor="middle">
+                  {/* Tela estreita: só o mês ("nov"); o ano completo fica na dica e na tabela. */}
+                  {groupW < 60 ? monthLabel(d.month).slice(0, 3) : monthLabel(d.month)}
                 </text>
                 {/* Área de toque maior que as barras (só mouse; teclado e leitor de tela usam a tabela). */}
                 <rect
