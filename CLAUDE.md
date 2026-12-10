@@ -35,7 +35,7 @@ Volume do Postgres criado antes de 27/11/2026 não tem o papel `notamotors_app` 
   - `apps/api`: NestJS (compilado com SWC).
   - `apps/site` (marco 2): landing page em HTML pré-renderizado.
   - `packages/shared`: tipos e schemas Zod usados por web e API.
-  - `packages/fiscal`: regras fiscais e a interface `FiscalIssuer` (o "EmissorFiscal"), com `FakeFiscalIssuer` para testes e `PendingFiscalRules` (recusa emissão até haver regra validada).
+  - `packages/fiscal`: regras fiscais e a interface `FiscalIssuer` (o "EmissorFiscal"), com `FakeFiscalIssuer` para testes, `FocusNfeIssuer` (só homologação, ativado por `FOCUS_NFE_TOKEN_HOMOLOGACAO`) e `PendingFiscalRules` (recusa emissão até haver regra validada). Todo código fiscal da nota (CFOP, NCM, CSTs, origem, finalidade, presença, frete, consumidor final, indicador da IE) vem de `FiscalCodes`, nunca fixo.
 - Tudo em ESM (`"type": "module"`): o NestJS 12 só funciona como ESM. Imports relativos no backend e nos pacotes levam extensão `.js` (`./app.module.js`).
 - Pacotes internos: o código-fonte é usado direto no front e nos testes (condição `@notamotors/source`); a API rodando em Node usa o `dist` compilado, por isso `pnpm dev` compila `packages/*` antes de subir.
 - TypeScript fixo em 6.0 (`~6.0.3`): a 7.0 (versão em Go) ainda não é suportada pelo typescript-eslint.

@@ -23,6 +23,7 @@ import { invoiceIssuances, storeCertificates, stores, subscriptions } from '../d
 import { withTenant } from '../db/tenant.js';
 import { InvoiceIssuanceService } from './invoice-issuance.service.js';
 import { fiscalIssuerFromEnv } from './invoices.module.js';
+import { FISCAL_ISSUER } from './tokens.js';
 
 /**
  * Regras "validadas" só para o teste. Os valores são marcadores, não códigos fiscais reais
@@ -337,6 +338,29 @@ describe('invoice issuance (fake issuer)', () => {
     expect(await svc.applyWebhook({ ...authorized, reference: 'nm-desconhecida' })).toBeNull();
   });
 
+  it('a forged webhook cannot authorize: the stored status is the one the provider reports', async () => {
+    const { auth, saleId, storeId } = await storeWithSale();
+    await readyToIssue(storeId);
+    const { svc, issuer } = service(new FakeFiscalIssuer('processing'));
+    const pending = await svc.request(auth, saleId);
+
+    const forged = await svc.applyWebhook({
+      reference: pending.reference,
+      status: 'authorized',
+      accessKey: '9'.repeat(44),
+      number: '1',
+      series: '1',
+      sefazCode: '100',
+      sefazMessage: 'Forjado',
+    });
+    expect(forged).toMatchObject({ status: 'processing', accessKey: null });
+
+    // Provedor fora do ar na consulta: erro para quem chamou, pedido continua em aberto.
+    issuer.getStatus = () => Promise.reject(new Error('Falha de rede simulada'));
+    await expect(svc.applyWebhook({ ...forged, reference: pending.reference })).rejects.toThrow();
+    expect((await svc.latest(auth, saleId))?.status).toBe('processing');
+  });
+
   describe('isolation between stores', () => {
     it('store B cannot invoice nor see the invoice of a store A sale', async () => {
       const a = await storeWithSale();
@@ -352,6 +376,103 @@ describe('invoice issuance (fake issuer)', () => {
         tx.select().from(invoiceIssuances).where(eq(invoiceIssuances.saleId, a.saleId)),
       );
       expect(visible).toEqual([]);
+    });
+  });
+
+  describe('Focus NFe webhook route', () => {
+    const SECRET = 'segredo-de-teste-do-webhook';
+    const post = (body: unknown, authorization?: string) =>
+      fetch(`${api.baseUrl}/webhooks/focus-nfe`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(authorization === undefined ? {} : { authorization }),
+        },
+        body: JSON.stringify(body),
+      });
+
+    /** Pedido "em processamento" de uma venda real, conhecido pelo emissor falso da API. */
+    async function processingIssuance() {
+      const { saleId, storeId } = await storeWithSale();
+      const reference = `nm-${crypto.randomUUID()}`;
+      await admin.insert(invoiceIssuances).values({
+        storeId,
+        saleId,
+        reference,
+        provider: 'fake',
+        environment: 'homologation',
+        status: 'processing',
+      });
+      const issuer = api.app.get<FakeFiscalIssuer>(FISCAL_ISSUER);
+      return { reference, issuer };
+    }
+
+    const rowOf = async (reference: string) =>
+      (
+        await admin.select().from(invoiceIssuances).where(eq(invoiceIssuances.reference, reference))
+      )[0]!;
+
+    it('rejects calls without the secret or with a wrong one (401), changing nothing', async () => {
+      const { reference, issuer } = await processingIssuance();
+      const authorized = issuer.finish(reference, 'authorized');
+      expect((await post(authorized)).status).toBe(401);
+      expect((await post(authorized, 'segredo-errado')).status).toBe(401);
+      expect((await rowOf(reference)).status).toBe('processing');
+    });
+
+    it('with the secret, applies what the provider reports; a repeated notice changes nothing', async () => {
+      const { reference, issuer } = await processingIssuance();
+      const authorized = issuer.finish(reference, 'authorized');
+
+      const res = await post(authorized, SECRET);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ received: true, applied: true });
+      const row = await rowOf(reference);
+      expect(row).toMatchObject({ status: 'authorized', accessKey: authorized.accessKey });
+
+      expect((await post({ ...authorized, status: 'rejected' }, SECRET)).status).toBe(200);
+      expect(await rowOf(reference)).toEqual(row);
+    });
+
+    it('a forged body cannot authorize a note the provider still has in processing', async () => {
+      const { reference, issuer } = await processingIssuance();
+      issuer.willRespond('processing');
+      await issuer.issue({ reference, environment: 'homologation', invoice: {} as never });
+
+      const forged = { reference, status: 'authorized', accessKey: '9'.repeat(44) };
+      expect((await post(forged, SECRET)).status).toBe(200);
+      expect((await rowOf(reference)).status).toBe('processing');
+    });
+
+    it('unknown reference or unreadable body: accepted and ignored (200)', async () => {
+      const unknown = await post({ reference: 'nm-desconhecida', status: 'authorized' }, SECRET);
+      expect(unknown.status).toBe(200);
+      expect(await unknown.json()).toEqual({ received: true, applied: false });
+      expect((await post({ qualquer: 'coisa' }, SECRET)).status).toBe(200);
+    });
+
+    it('provider down on the check: 202, the request stays open', async () => {
+      const { reference, issuer } = await processingIssuance();
+      const original = issuer.getStatus.bind(issuer);
+      issuer.getStatus = () => Promise.reject(new Error('Falha de rede simulada'));
+      try {
+        const res = await post({ reference, status: 'authorized' }, SECRET);
+        expect(res.status).toBe(202);
+        expect(await res.json()).toEqual({ received: true, applied: false });
+      } finally {
+        issuer.getStatus = original;
+      }
+      expect((await rowOf(reference)).status).toBe('processing');
+    });
+
+    it('is off (503) when the secret is not configured', async () => {
+      const saved = process.env.FOCUS_NFE_WEBHOOK_SECRET;
+      delete process.env.FOCUS_NFE_WEBHOOK_SECRET;
+      try {
+        expect((await post({}, SECRET)).status).toBe(503);
+      } finally {
+        process.env.FOCUS_NFE_WEBHOOK_SECRET = saved;
+      }
     });
   });
 });

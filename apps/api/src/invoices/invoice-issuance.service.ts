@@ -149,18 +149,24 @@ export class InvoiceIssuanceService {
 
   /**
    * Aviso (webhook) do provedor. Chega sem loja no contexto: a loja vem da referência exata
-   * (função SECURITY DEFINER) e o resto roda sob o RLS dela. Repetido, não muda nada.
+   * (função SECURITY DEFINER) e o resto roda sob o RLS dela.
+   *
+   * O corpo do aviso não é tomado como verdade: dele só sai a referência, e só se ela existir
+   * aqui. A situação gravada é a da consulta ao provedor, então um aviso forjado, atrasado ou
+   * repetido não muda nada. Falha na consulta: lança erro e o pedido continua em aberto.
    */
   async applyWebhook(payload: unknown): Promise<IssuanceView | null> {
-    const result = this.issuer.parseWebhook(payload);
-    if (!result) return null;
+    const reference = this.issuer.parseWebhook(payload)?.reference;
+    if (!reference) return null;
     const storeId = await withTenant(this.db, {}, async (tx) => {
       const { rows } = await tx.execute<{ store_id: string | null }>(
-        sql`select app_issuance_store_by_reference(${result.reference}) as store_id`,
+        sql`select app_issuance_store_by_reference(${reference}) as store_id`,
       );
       return rows[0]?.store_id ?? null;
     });
     if (!storeId) return null;
+    const result = await this.issuer.getStatus(reference, ENVIRONMENT);
+    if (!result) return null;
     return toView(await this.apply(storeId, result));
   }
 

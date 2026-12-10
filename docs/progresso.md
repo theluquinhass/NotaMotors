@@ -1,5 +1,32 @@
 # Progresso
 
+## 09/12/2026 · Sessão 34 · Webhook da Focus NFe
+
+**Horas:** ≈ 1 h (ajustar com o tempo real)
+
+**Bloco:** teste de NF-e em homologação (sem token ainda).
+
+**Feito**
+
+- `POST /api/webhooks/focus-nfe` (`FocusNfeWebhookController`), pública, autenticada pelo cabeçalho `Authorization` = `FOCUS_NFE_WEBHOOK_SECRET` (comparação de tempo constante).
+  - Sem o segredo configurado: 503. Segredo errado: 401.
+- `applyWebhook` não confia no corpo do aviso:
+  - só usa a referência, e só se ela existir no banco;
+  - grava o que a consulta à Focus devolve;
+  - aviso forjado, atrasado ou repetido não muda nada.
+- Respostas:
+  - 200 para aviso autenticado, mesmo com referência desconhecida (a Focus não reenvia sem fim);
+  - 202 se a consulta à Focus falhar (o pedido fica aberto).
+- Testes da rota por HTTP: sem segredo, segredo errado, aviso válido, repetido, forjado, desconhecido, Focus fora do ar e rota desligada. Teste do serviço com aviso forjado.
+- `.env.example` com `FOCUS_NFE_WEBHOOK_SECRET`. Comando de cadastro do webhook em `docs/api-fiscal.md`.
+
+**Próximo passo**
+
+Com o token da Focus, a URL pública da API (publicação) e o certificado da loja piloto:
+
+- cadastrar o webhook;
+- emitir a primeira nota em homologação.
+
 ## 09/12/2026 · Sessão 33 · Nota de entrada editável depois da compra
 
 **Horas:** ≈ 0,5 h (ajustar com o tempo real)
@@ -18,6 +45,42 @@
 **Próximo passo**
 
 Despesas fixas (lucro líquido) ou configurar a publicação (Fly.io + Neon).
+
+## 09/12/2026 · Sessão 32 · FocusNfeIssuer (homologação)
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+**Bloco:** teste de NF-e em homologação (código pronto; falta token, certificado da loja piloto e regras do contador).
+
+**Feito**
+
+- `FocusNfeIssuer` em `packages/fiscal`, só homologação, com o `fetch` do Node (sem dependência nova). Detalhes e pontos a conferir em `docs/api-fiscal.md`, seção "Implementação".
+- `FiscalCodes` ganhou os códigos que a Focus exige, todos sem valor padrão (CLAUDE.md, "Regras fiscais"):
+  - origem do ICMS;
+  - CST de PIS e de COFINS;
+  - finalidade;
+  - consumidor final;
+  - presença do comprador;
+  - frete;
+  - indicador da IE do destinatário.
+- As regras recebem o tipo de comprador (`buyer`).
+- A nota leva o endereço e a IE do comprador. Sem rua, número, bairro, cidade e UF, a emissão é recusada (422) antes de chegar ao emissor.
+- `FOCUS_NFE_TOKEN_HOMOLOGACAO` liga a Focus; sem ela, emissor falso. As regras continuam pendentes, então nenhuma nota é emitida ainda.
+- `packages/fiscal/tsconfig.json` com os tipos do Node (`fetch`, `Response`).
+- Testes:
+  - emissor da Focus: 13 casos;
+  - endereço do comprador na emissão;
+  - escolha do emissor.
+- `pnpm check` passando (359 testes).
+
+**Próximo passo**
+
+Com o token da Focus e o certificado da loja piloto:
+
+- cadastrar a empresa;
+- conferir os pontos listados em `docs/api-fiscal.md`;
+- emitir a primeira nota em homologação com códigos dados pelo contador;
+- fazer a rota de webhook com autenticação.
 
 ## 09/12/2026 · Sessão 31 · Estudo de preço
 

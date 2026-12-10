@@ -51,7 +51,23 @@ Documentação lida em 09/12/2026. Conferir na primeira nota em homologação:
 2. Valores decimais enviados como texto (`"52900.50"`), para não usar float.
 3. Se o token é da conta ou de cada empresa (não documentado) e como a empresa é cadastrada (`/v2/empresas` não aparece nas páginas lidas).
 4. Se o grupo `gIBSCBS` (base, alíquotas e valores) é obrigatório para o CST que o contador indicar.
-5. Como a Focus autentica o webhook (`authorization` e `authorization_header` no `POST /v2/hooks`); a rota de webhook ainda não existe.
+5. Se a Focus manda o `authorization` no cabeçalho `Authorization` quando `authorization_header` é omitido (o que a rota espera).
+
+### Webhook (09/12/2026)
+
+Rota `POST /api/webhooks/focus-nfe` (pública; `FocusNfeWebhookController`):
+
+- Autenticação: cabeçalho `Authorization` igual a `FOCUS_NFE_WEBHOOK_SECRET`, em comparação de tempo constante. Sem o segredo configurado: 503; segredo errado: 401.
+- O corpo não é tomado como verdade: só a referência é aproveitada, e só se existir no banco. A situação gravada vem da consulta à Focus (`GET /v2/nfe/{ref}`). Aviso forjado, atrasado ou repetido não muda nada.
+- 200 para todo aviso autenticado, inclusive referência desconhecida, para a Focus não reenviar sem fim. 202 se a consulta à Focus falhar: o pedido continua em aberto.
+
+Cadastro na Focus, uma vez, quando houver o token e a URL pública da API:
+
+```
+curl -u "$FOCUS_NFE_TOKEN_HOMOLOGACAO:" -X POST https://homologacao.focusnfe.com.br/v2/hooks \
+  -H 'content-type: application/json' \
+  -d '{"cnpj": "<CNPJ da loja>", "event": "nfe", "url": "https://<api>/api/webhooks/focus-nfe", "authorization": "<FOCUS_NFE_WEBHOOK_SECRET>"}'
+```
 
 ## Próximos passos
 
