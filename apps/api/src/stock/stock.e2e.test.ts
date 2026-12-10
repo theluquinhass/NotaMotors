@@ -24,6 +24,8 @@ import {
   vehicles,
 } from '../db/schema/index.js';
 import { withTenant } from '../db/tenant.js';
+import { lazySecretBox } from '../crypto/secret-box.js';
+import { crvSecurityCodeContext } from './stock.service.js';
 
 interface ErrorBody {
   message: string;
@@ -606,6 +608,39 @@ describe('stock (purchase entry)', () => {
         .from(acquisitions)
         .where(eq(acquisitions.id, entry.acquisition!.id));
       expect(acq!.signedAt!.toISOString()).toBe('2026-11-20T17:30:00.000Z');
+    });
+
+    it('stores the CRV security code encrypted, bound to the store and the stock entry', async () => {
+      const { browser, entry, storeId } = await inStock(docs);
+      const read = async () =>
+        (
+          await admin
+            .select({ code: acquisitions.crvSecurityCodeEncrypted })
+            .from(acquisitions)
+            .where(eq(acquisitions.id, entry.acquisition!.id))
+        )[0]!.code!;
+
+      const sealed = await read();
+      expect(sealed.toString('latin1')).not.toContain('98765432101');
+      const box = lazySecretBox();
+      expect(box.open(sealed, crvSecurityCodeContext(storeId, entry.id)).toString()).toBe(
+        '98765432101',
+      );
+      // Copiado para outra entrada (ou outra loja), não abre.
+      expect(() =>
+        box.open(sealed, crvSecurityCodeContext(storeId, crypto.randomUUID())),
+      ).toThrow();
+
+      // Editar grava um novo segredo; apagar o código zera a coluna.
+      await putDocuments(browser, entry.id, { ...docs, crvSecurityCode: '111' });
+      expect(box.open(await read(), crvSecurityCodeContext(storeId, entry.id)).toString()).toBe(
+        '111',
+      );
+      const { json } = await putDocuments(browser, entry.id, { ...docs, crvSecurityCode: '' });
+      expect(json.acquisition!.documents).toMatchObject({
+        crvSecurityCode: null,
+        hasCrvSecurityCode: false,
+      });
     });
 
     it('are optional on the purchase and can be filled in later by the owner', async () => {

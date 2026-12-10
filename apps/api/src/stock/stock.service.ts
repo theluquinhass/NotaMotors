@@ -28,6 +28,7 @@ import type { AuthContext } from '../auth/auth-context.js';
 import { requireOwner } from '../auth/require-owner.js';
 import { isUuid } from '../common/uuid.js';
 import type { Database } from '../db/client.js';
+import { SECRET_BOX, type Sealer } from '../crypto/secret-box.js';
 import { DATABASE } from '../db/database.module.js';
 import { isUniqueViolation } from '../db/errors.js';
 import {
@@ -91,11 +92,25 @@ async function checkDocumentDates(tx: Tx, d: RenaveDocumentsInput, prefix: strin
   }
 }
 
+/** Contexto da criptografia: o código só abre na mesma loja e na mesma entrada de estoque. */
+export const crvSecurityCodeContext = (storeId: string, stockEntryId: string) =>
+  `acquisitions:${storeId}:${stockEntryId}:crv_security_code`;
+
 /** Colunas dos documentos do RENAVE; a hora digitada é do Brasil, gravada em UTC. */
-function documentValues(d: RenaveDocumentsInput) {
+function documentValues(
+  d: RenaveDocumentsInput,
+  box: Sealer,
+  storeId: string,
+  stockEntryId: string,
+) {
   return {
     crvNumber: d.crvNumber,
-    crvSecurityCode: d.crvSecurityCode,
+    crvSecurityCodeEncrypted: d.crvSecurityCode
+      ? box.seal(
+          Buffer.from(d.crvSecurityCode, 'utf8'),
+          crvSecurityCodeContext(storeId, stockEntryId),
+        )
+      : null,
     sellerSignatureKind: d.sellerSignatureKind,
     sellerSignedAt: d.sellerSignedAt
       ? sql`(${d.sellerSignedAt})::timestamp at time zone 'America/Sao_Paulo'`
@@ -127,7 +142,10 @@ function forViewer<T extends StockEntryResponse>(auth: AuthContext, entry: T): T
 
 @Injectable()
 export class StockService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(SECRET_BOX) private readonly box: Sealer,
+  ) {}
 
   /** Entradas com veículo, compra, vendedor e reserva, num select só. */
   private selectEntries(tx: Tx, where: SQL | undefined) {
@@ -175,6 +193,7 @@ export class StockService {
   }
 
   private toResponse(
+    auth: AuthContext,
     row: Awaited<ReturnType<StockService['selectEntries']>>[number],
   ): StockEntryResponse {
     const { entry, vehicle, acquisition: a, seller, reservedParty, sellerSignedLocal } = row;
@@ -197,8 +216,17 @@ export class StockService {
             notes: a.notes,
             documents: {
               crvNumber: a.crvNumber,
-              crvSecurityCode: a.crvSecurityCode,
-              hasCrvSecurityCode: a.crvSecurityCode !== null,
+              // Só o dono vê o código: para o vendedor ele nem é decifrado.
+              crvSecurityCode:
+                auth.role === 'owner' && a.crvSecurityCodeEncrypted
+                  ? this.box
+                      .open(
+                        a.crvSecurityCodeEncrypted,
+                        crvSecurityCodeContext(a.storeId, a.stockEntryId),
+                      )
+                      .toString('utf8')
+                  : null,
+              hasCrvSecurityCode: a.crvSecurityCodeEncrypted !== null,
               sellerSignatureKind: a.sellerSignatureKind,
               sellerSignedAt:
                 sellerSignedLocal && a.sellerSignatureKind === 'notarized'
@@ -266,7 +294,7 @@ export class StockService {
       ]);
 
       return {
-        items: rows.map((r) => forViewer(auth, this.toResponse(r))),
+        items: rows.map((r) => forViewer(auth, this.toResponse(auth, r))),
         total: count!.n,
         page,
         pageSize: STOCK_PAGE_SIZE,
@@ -307,7 +335,7 @@ export class StockService {
       .where(and(eq(preparationCosts.storeId, auth.storeId), eq(preparationCosts.stockEntryId, id)))
       .orderBy(asc(preparationCosts.incurredOn), asc(preparationCosts.id));
     return forViewer(auth, {
-      ...this.toResponse(row),
+      ...this.toResponse(auth, row),
       costs: costs.map(({ cost: c, supplier }) => ({
         id: c.id,
         category: c.category,
@@ -402,7 +430,7 @@ export class StockService {
           invoiceSeries: input.invoiceSeries,
           invoiceIssuer: input.invoiceIssuer,
           notes: input.notes,
-          ...documentValues(input.documents),
+          ...documentValues(input.documents, this.box, auth.storeId, entry!.id),
           createdBy: auth.userId,
         });
 
@@ -635,7 +663,7 @@ export class StockService {
       await checkDocumentDates(tx, input, '');
       const [updated] = await tx
         .update(acquisitions)
-        .set(documentValues(input))
+        .set(documentValues(input, this.box, auth.storeId, entryId))
         .where(and(eq(acquisitions.storeId, auth.storeId), eq(acquisitions.stockEntryId, entryId)))
         .returning({ id: acquisitions.id });
       if (!updated) throw new NotFoundException(NOT_FOUND);

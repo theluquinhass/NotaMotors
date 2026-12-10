@@ -15,7 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { id, timestamps } from './columns.js';
+import { bytea, id, timestamps } from './columns.js';
 import {
   acquisitionKind,
   entryCheckKind,
@@ -106,9 +106,10 @@ export const acquisitions = pgTable(
     presumedCreditValidated: boolean('presumed_credit_validated').notNull().default(false),
     notes: text('notes'),
     // RENAVE (docs/renave.md): documento recebido na compra, usado no registro da venda.
-    // O código de segurança libera a transferência: só o dono vê, nunca vai para log.
+    // O código de segurança libera a transferência: criptografado (SecretBox, contexto da
+    // loja e da entrada), só o dono vê, nunca vai para log. Só números: conferido no Zod.
     crvNumber: text('crv_number'),
-    crvSecurityCode: text('crv_security_code'),
+    crvSecurityCodeEncrypted: bytea('crv_security_code_encrypted'),
     sellerSignatureKind: sellerSignatureKind('seller_signature_kind'),
     // Firma reconhecida guarda só o dia (meia-noite no horário do Brasil).
     sellerSignedAt: timestamp('seller_signed_at', { withTimezone: true }),
@@ -141,7 +142,6 @@ export const acquisitions = pgTable(
       sql`${t.presumedCreditAmount} is null or ${t.presumedCreditAmount} >= 0`,
     ),
     check('acquisitions_crv_number_ck', sql`${t.crvNumber} ~ '^[0-9]{1,20}$'`),
-    check('acquisitions_crv_security_code_ck', sql`${t.crvSecurityCode} ~ '^[0-9]{1,20}$'`),
     check(
       'acquisitions_seller_signature_ck',
       sql`(${t.sellerSignatureKind} is null) = (${t.sellerSignedAt} is null)`,

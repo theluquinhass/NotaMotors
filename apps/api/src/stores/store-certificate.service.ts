@@ -13,7 +13,7 @@ import {
 } from '@notamotors/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { AuthContext } from '../auth/auth-context.js';
-import { CERTIFICATE_SECRET_BOX, type Sealer } from '../crypto/secret-box.js';
+import { SECRET_BOX, type Sealer } from '../crypto/secret-box.js';
 import type { Database } from '../db/client.js';
 import { DATABASE } from '../db/database.module.js';
 import { isUniqueViolation } from '../db/errors.js';
@@ -51,7 +51,7 @@ const invalid = (field: 'fileBase64' | 'password', message: string) =>
 export class StoreCertificateService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
-    @Inject(CERTIFICATE_SECRET_BOX) private readonly box: Sealer,
+    @Inject(SECRET_BOX) private readonly box: Sealer,
     private readonly fiscal: StoreFiscalService,
   ) {}
 

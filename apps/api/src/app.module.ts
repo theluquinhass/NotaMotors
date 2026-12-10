@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CryptoModule } from './crypto/crypto.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './db/database.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
@@ -14,6 +15,7 @@ import { VehiclesModule } from './vehicles/vehicles.module.js';
 @Module({
   imports: [
     DatabaseModule,
+    CryptoModule,
     AuthModule,
     StoresModule,
     PartiesModule,

@@ -51,13 +51,15 @@ export class SecretBox {
 
 export type Sealer = Pick<SecretBox, 'seal' | 'open'>;
 
-export const CERTIFICATE_SECRET_BOX = Symbol('CERTIFICATE_SECRET_BOX');
+export const SECRET_BOX = Symbol('SECRET_BOX');
 
 /**
- * A chave é lida só quando um certificado é gravado ou aberto: sem ela, o resto da API
- * funciona e só o envio do certificado falha, com a mensagem acima no log.
+ * Uma chave para todos os segredos da loja (certificado A1 e senha, código de segurança
+ * do CRV); cada uso tem o seu contexto. A variável manteve o nome de quando só havia o
+ * certificado. A chave é lida só quando um segredo é gravado ou aberto: sem ela, o resto
+ * da API funciona e só essas operações falham, com a mensagem acima no log.
  */
-export function lazyCertificateSecretBox(): Sealer {
+export function lazySecretBox(): Sealer {
   let box: SecretBox | undefined;
   const get = () =>
     (box ??= SecretBox.fromBase64Key(

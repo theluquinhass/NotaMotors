@@ -1,5 +1,27 @@
 # Progresso
 
+## 09/12/2026 · Sessão 30 · Código de segurança do CRV criptografado
+
+**Horas:** ≈ 0,5 h (ajustar com o tempo real)
+
+**Bloco:** Estoque (dados do RENAVE). Aprovado na sessão: troca de coluna e descarte dos códigos em texto (só havia banco local, com dados fictícios).
+
+**Feito**
+
+- Migração `0013_encrypt_crv_security_code`: sai `crv_security_code` (texto), entra `crv_security_code_encrypted` (bytea). Os códigos antigos foram descartados (1 no banco local) e precisam ser digitados de novo.
+- O código é criptografado com o mesmo `SecretBox` do certificado A1 e a mesma chave (`CERTIFICATE_ENCRYPTION_KEY`).
+  - O contexto é a loja e a entrada de estoque: copiado para outra entrada ou loja, não abre.
+  - O provider virou global (`CryptoModule`, `SECRET_BOX`).
+  - `bytea` agora fica em `schema/columns.ts`.
+- Leitura: o código só é decifrado para o dono. Para o vendedor, continua `null`, com `hasCrvSecurityCode`.
+- A regra "só números" agora é conferida só no Zod: o banco não consegue conferir um valor cifrado.
+- Teste novo no e2e de estoque: o banco guarda o código cifrado, ele só abre no contexto certo, e a edição substitui ou apaga o código.
+- `pnpm check` passando (343 testes). Migração aplicada no banco local.
+
+**Próximo passo**
+
+Rotação de chave quando houver produção: o formato já tem um byte de versão.
+
 ## 09/12/2026 · Sessão 29 · Comparação de publicação
 
 **Horas:** ≈ 0,5 h (ajustar com o tempo real)

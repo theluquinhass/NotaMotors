@@ -92,6 +92,13 @@
       "when": 1796864878582,
       "tag": "0012_store_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796865809031,
+      "tag": "0013_encrypt_crv_security_code",
+      "breakpoints": true
     }
   ]
 }

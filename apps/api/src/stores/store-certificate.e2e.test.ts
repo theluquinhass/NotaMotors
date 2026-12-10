@@ -10,7 +10,7 @@ import {
   startApi,
   type TestApi,
 } from '../../test/http.js';
-import { lazyCertificateSecretBox } from '../crypto/secret-box.js';
+import { lazySecretBox } from '../crypto/secret-box.js';
 import { createDatabase, type Database } from '../db/client.js';
 import { storeCertificates, stores } from '../db/schema/index.js';
 import { withTenant } from '../db/tenant.js';
@@ -107,7 +107,7 @@ describe('store digital certificate (A1)', () => {
     expect(row!.pfxEncrypted!.includes(pfx.subarray(0, 64))).toBe(false);
     expect(row!.passwordEncrypted!.toString('utf8')).not.toContain(PASSWORD);
 
-    const box = lazyCertificateSecretBox();
+    const box = lazySecretBox();
     expect(box.open(row!.pfxEncrypted!, certificateSecretContext(storeId, 'pfx'))).toEqual(pfx);
     expect(
       box
