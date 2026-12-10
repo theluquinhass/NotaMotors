@@ -34,6 +34,25 @@ Pesquisa feita em 01/12/2026, nas documentações públicas das duas empresas. N
 
 Pontos a confirmar com o suporte da Focus antes de contratar: (a) o que acontece ao reenviar o mesmo `ref` (idempotência documentada?); (b) se a homologação conta documentos do plano; (c) se o teste de 30 dias cobre a homologação com o certificado da loja piloto.
 
+## Implementação (09/12/2026)
+
+`FocusNfeIssuer` em `packages/fiscal/src/focus-nfe-issuer.ts`, testado com a Focus simulada (sem rede):
+
+- Só homologação: o endereço de produção não existe no código e `environment: 'production'` é recusado.
+- HTTP Basic com o token (`FOCUS_NFE_TOKEN_HOMOLOGACAO`) como usuário. Sem a variável, a API usa o emissor falso.
+- Uma venda, uma nota: consulta `GET /v2/nfe/{ref}` antes de todo `POST /v2/nfe?ref=`; `pending_operation` e `already_processed` levam a uma nova consulta, nunca a outro envio.
+- Status: `processando_autorizacao` → em processamento; `autorizado` → autorizada; `erro_autorizacao` e `denegado` → rejeitada; 400/415/422 de validação → falha (nenhuma nota criada); 401, 5xx e status desconhecido lançam erro e o pedido fica aberto.
+- Webhook lido no formato da consulta (`ref` obrigatório); `cancelado` é ignorado até o cancelamento (marco 2).
+- Códigos fiscais da nota só pelas regras (`FiscalCodes`); IBS/CBS sem alíquotas nem valores até haver regra validada.
+
+Documentação lida em 09/12/2026. Conferir na primeira nota em homologação:
+
+1. Lista de itens: o pedido da documentação usa `items`, a consulta e a página de campos usam `itens`.
+2. Valores decimais enviados como texto (`"52900.50"`), para não usar float.
+3. Se o token é da conta ou de cada empresa (não documentado) e como a empresa é cadastrada (`/v2/empresas` não aparece nas páginas lidas).
+4. Se o grupo `gIBSCBS` (base, alíquotas e valores) é obrigatório para o CST que o contador indicar.
+5. Como a Focus autentica o webhook (`authorization` e `authorization_header` no `POST /v2/hooks`); a rota de webhook ainda não existe.
+
 ## Próximos passos
 
 1. **Sem certificado (já dá para fazer):** interface `EmissorFiscal` no código, com um emissor falso para os testes, e o desenho da tabela de emissões (uma por venda). Nenhuma alíquota, CFOP, CST ou cClassTrib inventado: esses valores esperam o contador.

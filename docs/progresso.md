@@ -1,5 +1,21 @@
 # Progresso
 
+## 09/12/2026 · Sessão 31 · Estudo de preço
+
+**Horas:** ≈ 0,5 h (ajustar com o tempo real)
+
+**Bloco:** fora dos blocos do marco 1 (preço é decisão em aberto do marco 2)
+
+**Feito**
+
+- `docs/preco.md`: custo por loja (hospedagem + Focus NFe) com 1, 3, 10 e 30 lojas; dez concorrentes com preço de entrada, nota e RENAVE; perguntas para a loja piloto.
+- Achados: quem inclui nota no plano de entrada cobra de R$ 70 a R$ 170; o mais parecido é o Revendou (R$ 139,90, nota sem limite, RENAVE via integradora RenaveAuto); nenhum fala em reforma tributária.
+- Sugestão (não decidida): R$ 139,90 com 100 notas; fundador R$ 119,90 por 12 meses para as 10 primeiras lojas.
+
+**Próximo passo**
+
+Levar as perguntas de `docs/preco.md` à loja piloto. Incluir a RenaveAuto (integradora usada pelo Revendou) entre as candidatas de `docs/renave.md`.
+
 ## 09/12/2026 · Sessão 30 · Código de segurança do CRV criptografado
 
 **Horas:** ≈ 0,5 h (ajustar com o tempo real)

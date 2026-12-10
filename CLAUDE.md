@@ -146,7 +146,7 @@ Ordem de construção:
 - Marco 1: cadastro, login, trava de acesso (guard global) e dashboard (estoque e vendas). O modelo já guarda a data de fim do teste e a situação da assinatura.
 - Marco 2: guia de formalização, nota, métricas, landing page, checkout e webhook.
 
-Em aberto (perguntar antes de implementar): gateway de pagamento; preço (proposta: R$ 99,90 por loja ao mês com 50 notas, extras cobradas); pagamento atrasado e assinatura cancelada; contagem de notas por loja; como impedir teste repetido (sugestão: e-mail único e, ao preencher o CNPJ, conferir se ele já usou teste).
+Em aberto (perguntar antes de implementar): gateway de pagamento; preço (proposta antiga: R$ 99,90 por loja ao mês com 50 notas; estudo de custo e concorrentes em `docs/preco.md`, sugestão a validar com a loja piloto: R$ 139,90 com 100 notas, fundador R$ 119,90 por 12 meses); pagamento atrasado e assinatura cancelada; contagem de notas por loja; como impedir teste repetido (sugestão: e-mail único e, ao preencher o CNPJ, conferir se ele já usou teste).
 
 ## Fora do marco 1 (não começar sem pedido)
 

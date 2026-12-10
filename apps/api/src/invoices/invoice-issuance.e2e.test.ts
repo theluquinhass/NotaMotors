@@ -22,6 +22,7 @@ import { createDatabase, type Database } from '../db/client.js';
 import { invoiceIssuances, storeCertificates, stores, subscriptions } from '../db/schema/index.js';
 import { withTenant } from '../db/tenant.js';
 import { InvoiceIssuanceService } from './invoice-issuance.service.js';
+import { fiscalIssuerFromEnv } from './invoices.module.js';
 
 /**
  * Regras "validadas" só para o teste. Os valores são marcadores, não códigos fiscais reais
@@ -34,9 +35,17 @@ const testRules: FiscalRules = {
       operationNature: 'TESTE',
       cfop: 'TESTE',
       ncm: 'TESTE',
+      icmsOrigin: 'TESTE',
       icmsSituation: 'TESTE',
+      pisSituation: 'TESTE',
+      cofinsSituation: 'TESTE',
       ibsCbsSituation: 'TESTE',
       ibsCbsClassification: 'TESTE',
+      purpose: -1,
+      finalConsumer: -1,
+      buyerPresence: -1,
+      freightMode: -1,
+      recipientStateRegistrationIndicator: -1,
     },
   }),
 };
@@ -64,14 +73,24 @@ describe('invoice issuance (fake issuer)', () => {
   });
 
   /** Loja com uma venda (confirmada por padrão). Dados fictícios. */
-  async function storeWithSale(opts: { confirm?: boolean } = {}) {
+  async function storeWithSale(opts: { confirm?: boolean; buyerWithoutAddress?: boolean } = {}) {
     const owner = await signedUpOwner(api.baseUrl);
-    const person = async (name: string) =>
+    const person = async (name: string, address: Record<string, string> = {}) =>
       (await (
-        await owner.browser.post('/parties', { kind: 'person', document: await fakeCpf(), name })
+        await owner.browser.post('/parties', {
+          kind: 'person',
+          document: await fakeCpf(),
+          name,
+          ...address,
+        })
       ).json()) as PartyResponse;
     const supplier = await person('Vendedor Fictício');
-    const buyer = await person('Comprador Fictício');
+    const buyer = await person(
+      'Comprador Fictício',
+      opts.buyerWithoutAddress
+        ? {}
+        : { street: 'Rua Fictícia', number: '100', district: 'Centro', city: 'Parelhas', uf: 'RN' },
+    );
     const entry = (await (
       await owner.browser.post('/stock/purchases', {
         sellerPartyId: supplier.id,
@@ -176,6 +195,59 @@ describe('invoice issuance (fake issuer)', () => {
     });
     expect(issuer.calls).toBe(0);
     expect(await rowsOf(saleId)).toEqual([]);
+  });
+
+  it('uses Focus NFe (homologation only) when its token is set, the fake issuer otherwise', () => {
+    expect(fiscalIssuerFromEnv({}).provider).toBe('fake');
+    expect(fiscalIssuerFromEnv({ FOCUS_NFE_TOKEN_HOMOLOGACAO: 'token-ficticio' }).provider).toBe(
+      'focus_nfe',
+    );
+  });
+
+  it('needs the buyer address on the invoice (422), without calling the provider', async () => {
+    const { auth, saleId, storeId } = await storeWithSale({ buyerWithoutAddress: true });
+    await readyToIssue(storeId);
+    const { svc, issuer } = service();
+    await expect(svc.request(auth, saleId)).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining('endereço do comprador') as unknown,
+    });
+    expect(issuer.calls).toBe(0);
+  });
+
+  it('passes the buyer address and kind to the issuer and the rules', async () => {
+    const { auth, saleId, storeId } = await storeWithSale();
+    await readyToIssue(storeId);
+    const seen: unknown[] = [];
+    const rules: FiscalRules = {
+      codesFor: (context) => {
+        seen.push(context.buyer);
+        return testRules.codesFor(context);
+      },
+    };
+    const issuer = new FakeFiscalIssuer();
+    const drafts: unknown[] = [];
+    const spy = issuer.issue.bind(issuer);
+    issuer.issue = (input) => {
+      drafts.push(input.invoice.recipient);
+      return spy(input);
+    };
+    await new InvoiceIssuanceService(app, issuer, rules, new AccessService(app)).request(
+      auth,
+      saleId,
+    );
+    expect(seen).toEqual([{ kind: 'person', hasStateRegistration: false }]);
+    expect(drafts[0]).toMatchObject({
+      kind: 'person',
+      stateRegistration: null,
+      address: {
+        street: 'Rua Fictícia',
+        number: '100',
+        district: 'Centro',
+        city: 'Parelhas',
+        uf: 'RN',
+      },
+    });
   });
 
   it('only a confirmed sale can be invoiced (409)', async () => {

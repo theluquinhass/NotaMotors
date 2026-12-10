@@ -257,8 +257,17 @@ export class InvoiceIssuanceService {
       taxRegime: regime?.regime ?? null,
       usedGood,
       soldOn: row.sale.soldOn,
+      buyer: { kind: row.buyer.kind, hasStateRegistration: row.buyer.stateRegistration !== null },
     });
     if (!rule.validated) throw new UnprocessableEntityException(rule.reason);
+
+    // A NF-e exige o endereço do destinatário (logradouro, número, bairro, município e UF).
+    const { street, number, district, city, uf } = row.buyer;
+    if (!street || !number || !district || !city || !uf) {
+      throw new UnprocessableEntityException(
+        'Complete o endereço do comprador (rua, número, bairro, cidade e estado) para emitir nota',
+      );
+    }
 
     const invoice: SaleInvoiceDraft = {
       issuer: { cnpj: store.cnpj, stateRegistration: store.stateRegistration, uf: store.uf },
@@ -266,6 +275,16 @@ export class InvoiceIssuanceService {
         kind: row.buyer.kind,
         document: row.buyer.document ?? '',
         name: row.buyer.name,
+        stateRegistration: row.buyer.stateRegistration,
+        address: {
+          street,
+          number,
+          district,
+          city,
+          cityIbgeCode: row.buyer.cityIbgeCode,
+          uf,
+          postalCode: row.buyer.postalCode,
+        },
       },
       vehicle: {
         description: [row.vehicle.brand, row.vehicle.model, row.vehicle.version]

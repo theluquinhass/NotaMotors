@@ -1,18 +1,29 @@
 import { Module } from '@nestjs/common';
-import { FakeFiscalIssuer, PendingFiscalRules } from '@notamotors/fiscal';
+import {
+  FakeFiscalIssuer,
+  FocusNfeIssuer,
+  PendingFiscalRules,
+  type FiscalIssuer,
+} from '@notamotors/fiscal';
 import { AuthModule } from '../auth/auth.module.js';
 import { InvoiceIssuanceService } from './invoice-issuance.service.js';
 import { FISCAL_ISSUER, FISCAL_RULES } from './tokens.js';
 
 /**
- * Emissão de NF-e. Sem certificado e sem regras validadas: emissor falso e regras pendentes
- * (toda emissão é recusada com a mensagem das regras). Sem rota pública por enquanto.
+ * Com `FOCUS_NFE_TOKEN_HOMOLOGACAO`, a Focus NFe em homologação (o código não tem o endereço
+ * de produção); sem ele, o emissor falso. Enquanto as regras fiscais não forem validadas por
+ * contador, toda emissão é recusada antes de chegar ao emissor. Sem rota pública por enquanto.
  */
+export function fiscalIssuerFromEnv(env: NodeJS.ProcessEnv = process.env): FiscalIssuer {
+  const token = env.FOCUS_NFE_TOKEN_HOMOLOGACAO;
+  return token ? new FocusNfeIssuer({ token }) : new FakeFiscalIssuer();
+}
+
 @Module({
   imports: [AuthModule],
   providers: [
     InvoiceIssuanceService,
-    { provide: FISCAL_ISSUER, useValue: new FakeFiscalIssuer() },
+    { provide: FISCAL_ISSUER, useFactory: () => fiscalIssuerFromEnv() },
     { provide: FISCAL_RULES, useValue: new PendingFiscalRules() },
   ],
   exports: [InvoiceIssuanceService],

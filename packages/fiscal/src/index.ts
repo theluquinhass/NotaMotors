@@ -4,3 +4,4 @@
 export * from './issuer.js';
 export * from './rules.js';
 export * from './fake-issuer.js';
+export * from './focus-nfe-issuer.js';

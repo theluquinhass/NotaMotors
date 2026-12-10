@@ -6,7 +6,21 @@ import { PendingFiscalRules, RULES_PENDING_MESSAGE, type FiscalRules } from './r
 // Dados fictícios; os códigos aqui são marcadores de teste, não códigos fiscais reais.
 const invoice: SaleInvoiceDraft = {
   issuer: { cnpj: '12ABC34501DE35', stateRegistration: '123456789', uf: 'RN' },
-  recipient: { kind: 'person', document: '52998224725', name: 'Comprador Fictício' },
+  recipient: {
+    kind: 'person',
+    document: '52998224725',
+    name: 'Comprador Fictício',
+    stateRegistration: null,
+    address: {
+      street: 'Rua Fictícia',
+      number: '100',
+      district: 'Centro',
+      city: 'Parelhas',
+      cityIbgeCode: null,
+      uf: 'RN',
+      postalCode: null,
+    },
+  },
   vehicle: {
     description: 'Volkswagen Gol 1.0',
     chassis: '9BWZZZ377VT004251',
@@ -22,9 +36,17 @@ const invoice: SaleInvoiceDraft = {
     operationNature: 'TESTE',
     cfop: 'TESTE',
     ncm: 'TESTE',
+    icmsOrigin: 'TESTE',
     icmsSituation: 'TESTE',
+    pisSituation: 'TESTE',
+    cofinsSituation: 'TESTE',
     ibsCbsSituation: 'TESTE',
     ibsCbsClassification: 'TESTE',
+    purpose: -1,
+    finalConsumer: -1,
+    buyerPresence: -1,
+    freightMode: -1,
+    recipientStateRegistrationIndicator: -1,
   },
 };
 
@@ -74,6 +96,7 @@ describe('PendingFiscalRules', () => {
         taxRegime: 'simples',
         usedGood: true,
         soldOn: '2026-12-01',
+        buyer: { kind: 'person', hasStateRegistration: false },
       }),
     ).toEqual({ validated: false, reason: RULES_PENDING_MESSAGE });
   });

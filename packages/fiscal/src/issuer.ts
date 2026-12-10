@@ -24,21 +24,60 @@ export interface IssuanceResult {
 
 /**
  * Códigos fiscais da operação. Vêm de regras com vigência validadas por contador
- * (FiscalRules); nunca têm valor padrão no código.
+ * (FiscalRules); nunca têm valor padrão no código. Cada um diz a tag do leiaute da NF-e.
  */
 export interface FiscalCodes {
+  /** natOp */
   operationNature: string;
+  /** CFOP */
   cfop: string;
+  /** NCM */
   ncm: string;
+  /** orig (origem da mercadoria) */
+  icmsOrigin: string;
+  /** CST ou CSOSN do ICMS */
   icmsSituation: string;
+  /** CST do PIS */
+  pisSituation: string;
+  /** CST da COFINS */
+  cofinsSituation: string;
+  /** CST do IBS/CBS */
   ibsCbsSituation: string;
+  /** cClassTrib */
   ibsCbsClassification: string;
+  /** finNFe (finalidade da emissão) */
+  purpose: number;
+  /** indFinal (consumidor final) */
+  finalConsumer: number;
+  /** indPres (presença do comprador) */
+  buyerPresence: number;
+  /** modFrete */
+  freightMode: number;
+  /** indIEDest (indicador da IE do destinatário) */
+  recipientStateRegistrationIndicator: number;
+}
+
+export interface RecipientAddress {
+  street: string;
+  number: string;
+  district: string;
+  city: string;
+  /** Código IBGE do município (7 dígitos), quando cadastrado. */
+  cityIbgeCode: string | null;
+  uf: string;
+  postalCode: string | null;
 }
 
 /** Nota de venda de um veículo, montada a partir da venda confirmada. */
 export interface SaleInvoiceDraft {
   issuer: { cnpj: string; stateRegistration: string; uf: string };
-  recipient: { kind: 'person' | 'company'; document: string; name: string };
+  recipient: {
+    kind: 'person' | 'company';
+    document: string;
+    name: string;
+    stateRegistration: string | null;
+    address: RecipientAddress;
+  };
   vehicle: {
     description: string;
     chassis: string;

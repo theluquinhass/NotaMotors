@@ -5,6 +5,8 @@ export interface FiscalRuleContext {
   taxRegime: 'simples' | 'regular' | null;
   usedGood: boolean;
   soldOn: string;
+  /** Alguns códigos (consumidor final, indicador da IE) dependem de quem compra. */
+  buyer: { kind: 'person' | 'company'; hasStateRegistration: boolean };
 }
 
 export type FiscalRuleResult =
