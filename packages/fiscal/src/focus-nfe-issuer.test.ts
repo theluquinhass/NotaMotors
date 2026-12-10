@@ -397,4 +397,70 @@ describe('FocusNfeIssuer (homologação)', () => {
       });
     });
   });
+
+  describe('correct (carta de correção)', () => {
+    const TEXT = 'Correção do complemento do endereço do destinatário';
+    const correct = (issuer: FocusNfeIssuer, text = TEXT) =>
+      issuer.correct({ reference: 'nm-1', environment: 'homologation', text });
+
+    it('posts the text to /nfe/{ref}/carta_correcao and reads the letter number', async () => {
+      const { issuer, calls } = fakeFocus({
+        status: 200,
+        body: {
+          status: 'autorizado',
+          status_sefaz: '135',
+          mensagem_sefaz: 'Evento registrado e vinculado a NF-e',
+          numero_carta_correcao: 2,
+        },
+      });
+      expect(await correct(issuer)).toEqual({
+        reference: 'nm-1',
+        status: 'authorized',
+        sequence: 2,
+        sefazCode: '135',
+        sefazMessage: 'Evento registrado e vinculado a NF-e',
+      });
+      expect(calls).toEqual([
+        expect.objectContaining({
+          method: 'POST',
+          url: `${BASE}/nfe/nm-1/carta_correcao`,
+          body: { correcao: TEXT },
+        }),
+      ]);
+    });
+
+    it('SEFAZ refusal and Focus refusal (400 nfe_nao_autorizada) are rejections', async () => {
+      const refused = fakeFocus({
+        status: 200,
+        body: {
+          status: 'erro_autorizacao',
+          status_sefaz: '573',
+          mensagem_sefaz: 'Recusa fictícia',
+        },
+      }).issuer;
+      expect(await correct(refused)).toMatchObject({ status: 'rejected', sefazCode: '573' });
+
+      const notAuthorized = fakeFocus({
+        status: 400,
+        body: { codigo: 'nfe_nao_autorizada', mensagem: 'Nota fiscal não autorizada.' },
+      }).issuer;
+      expect(await correct(notAuthorized)).toMatchObject({
+        status: 'rejected',
+        sefazCode: 'nfe_nao_autorizada',
+      });
+    });
+
+    it('checks the length (15 to 1000) before calling Focus; 5xx throws; production refused', async () => {
+      const { issuer, calls } = fakeFocus();
+      await expect(correct(issuer, 'curta')).rejects.toThrow('de 15 a 1000');
+      await expect(correct(issuer, 'x'.repeat(1001))).rejects.toThrow('de 15 a 1000');
+      await expect(
+        issuer.correct({ reference: 'nm-1', environment: 'production', text: TEXT }),
+      ).rejects.toThrow('homologação');
+      expect(calls).toEqual([]);
+      await expect(correct(fakeFocus({ status: 502 }).issuer)).rejects.toBeInstanceOf(
+        FocusNfeUnexpectedError,
+      );
+    });
+  });
 });

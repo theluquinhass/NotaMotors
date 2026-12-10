@@ -98,3 +98,6 @@ export const expenseCategory = pgEnum('expense_category', [
   'bank_fees',
   'other',
 ]);
+
+/** Resposta da SEFAZ a uma carta de correção. */
+export const correctionStatus = pgEnum('correction_status', ['authorized', 'rejected']);

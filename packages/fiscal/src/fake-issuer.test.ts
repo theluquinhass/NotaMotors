@@ -113,6 +113,21 @@ describe('FakeFiscalIssuer cancel', () => {
   });
 });
 
+describe('FakeFiscalIssuer correct', () => {
+  const text = 'Correção do complemento do endereço do destinatário';
+
+  it('numbers the letters of an authorized note; refuses an unknown note', async () => {
+    const issuer = new FakeFiscalIssuer();
+    await issuer.issue({ reference: 'r1', environment: 'homologation', invoice });
+    const first = await issuer.correct({ reference: 'r1', environment: 'homologation', text });
+    const second = await issuer.correct({ reference: 'r1', environment: 'homologation', text });
+    expect([first.sequence, second.sequence]).toEqual([1, 2]);
+    expect(
+      (await issuer.correct({ reference: 'nada', environment: 'homologation', text })).status,
+    ).toBe('rejected');
+  });
+});
+
 describe('PendingFiscalRules', () => {
   it('never returns codes until an accountant validates the rules', () => {
     const rules: FiscalRules = new PendingFiscalRules();

@@ -27,6 +27,7 @@ import { AccessService } from '../access/access.service.js';
 import type { AuthContext } from '../auth/auth-context.js';
 import { createDatabase, type Database } from '../db/client.js';
 import {
+  invoiceCorrections,
   invoiceIssuances,
   sales,
   storeCertificates,
@@ -683,6 +684,100 @@ describe('invoice issuance (fake issuer)', () => {
       expect(blocked.status).toBe(409);
       await svc.cancel(auth, saleId, REASON);
       expect((await browser.post(`/sales/${saleId}/cancel`, { reason: 'Teste' })).status).toBe(200);
+    });
+  });
+
+  describe('correction letters (CC-e)', () => {
+    const TEXT = 'Correção do complemento do endereço do destinatário';
+
+    async function authorizedSale() {
+      const sale = await storeWithSale();
+      await readyToIssue(sale.storeId);
+      const { svc, issuer } = service();
+      const issued = await svc.request(sale.auth, sale.saleId);
+      expect(issued.status).toBe('authorized');
+      return { ...sale, svc, issuer, issued };
+    }
+
+    it('sends letters, numbered by the provider, and lists them oldest first', async () => {
+      const { auth, saleId, svc } = await authorizedSale();
+      const first = await svc.correct(auth, saleId, TEXT);
+      const second = await svc.correct(auth, saleId, `${TEXT} (segunda)`);
+      expect(first).toMatchObject({
+        status: 'authorized',
+        sequence: 1,
+        sefazCode: '135',
+        text: TEXT,
+      });
+      expect(second.sequence).toBe(2);
+      expect((await svc.corrections(auth, saleId)).map((c) => c.sequence)).toEqual([1, 2]);
+    });
+
+    it('a SEFAZ refusal is recorded without a number', async () => {
+      const { auth, saleId, svc, issuer } = await authorizedSale();
+      issuer.willCorrect('rejected');
+      expect(await svc.correct(auth, saleId, TEXT)).toMatchObject({
+        status: 'rejected',
+        sequence: null,
+        sefazMessage: 'Carta de correção recusada (simulado)',
+      });
+    });
+
+    it('only for an authorized note: 409 without one and after cancelling', async () => {
+      const plain = await storeWithSale();
+      await expect(service().svc.correct(plain.auth, plain.saleId, TEXT)).rejects.toMatchObject({
+        status: 409,
+      });
+
+      const { auth, saleId, svc } = await authorizedSale();
+      await svc.correct(auth, saleId, TEXT);
+      await svc.cancel(auth, saleId, 'Venda desfeita a pedido do comprador');
+      await expect(svc.correct(auth, saleId, TEXT)).rejects.toMatchObject({ status: 409 });
+      // As cartas da nota cancelada continuam visíveis.
+      expect(await svc.corrections(auth, saleId)).toHaveLength(1);
+    });
+
+    it('at most 20 authorized letters per note', async () => {
+      const { auth, saleId, svc, issued, storeId } = await authorizedSale();
+      const [row] = await admin
+        .select({ id: invoiceIssuances.id })
+        .from(invoiceIssuances)
+        .where(eq(invoiceIssuances.reference, issued.reference));
+      await admin.insert(invoiceCorrections).values(
+        Array.from({ length: 20 }, (_, i) => ({
+          storeId,
+          issuanceId: row!.id,
+          text: TEXT,
+          status: 'authorized' as const,
+          sequence: i + 1,
+        })),
+      );
+      await expect(svc.correct(auth, saleId, TEXT)).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('provider down: 503, nothing recorded', async () => {
+      const { auth, saleId, svc, issuer } = await authorizedSale();
+      issuer.willCorrect('network_error');
+      await expect(svc.correct(auth, saleId, TEXT)).rejects.toMatchObject({ status: 503 });
+      expect(await svc.corrections(auth, saleId)).toEqual([]);
+    });
+
+    it('routes: seller can list but not send (403); short text is a 400; list starts empty', async () => {
+      const { browser, saleId } = await storeWithSale();
+      const list = await browser.get(`/sales/${saleId}/issuance/corrections`);
+      expect(list.status).toBe(200);
+      expect(await list.json()).toEqual({ corrections: [] });
+
+      expect(
+        (await browser.post(`/sales/${saleId}/issuance/corrections`, { text: 'curta' })).status,
+      ).toBe(400);
+
+      const seller = await invitedSeller(api.baseUrl, browser);
+      expect((await seller.browser.get(`/sales/${saleId}/issuance/corrections`)).status).toBe(200);
+      const send = await seller.browser.post(`/sales/${saleId}/issuance/corrections`, {
+        text: TEXT,
+      });
+      expect(send.status).toBe(403);
     });
   });
 });

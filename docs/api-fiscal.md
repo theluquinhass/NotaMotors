@@ -53,6 +53,12 @@ Documentação lida em 09/12/2026. Conferir na primeira nota em homologação:
 4. Se o grupo `gIBSCBS` (base, alíquotas e valores) é obrigatório para o CST que o contador indicar.
 5. Se a Focus manda o `authorization` no cabeçalho `Authorization` quando `authorization_header` é omitido (o que a rota espera).
 
+### Carta de correção (10/12/2026)
+
+`POST /v2/nfe/{ref}/carta_correcao` com `correcao` (15 a 1000 caracteres), síncrona na SEFAZ. `autorizado` devolve `numero_carta_correcao`; `erro_autorizacao` e 400/404/422 (ex.: `nfe_nao_autorizada`) → recusada. 5xx ou rede: 503, sem gravar (a consulta da nota não mostra as cartas, então não há como conferir; reenviar não faz mal, vale a última).
+
+A Focus diz: "É possível enviar até 20 correções diferentes, sendo que será válido sempre a última correção enviada." Não podem ser corrigidos (Focus, sem citar a norma): "as variáveis que determinam o valor do imposto (base de cálculo, alíquota, etc.)", "a correção de dados cadastrais que implique mudança do remetente ou do destinatário" e "a data de emissão ou de saída". O texto não é conferido pelo sistema; o formulário mostra esses limites. Prazo: não documentado.
+
 ### Cancelamento (10/12/2026)
 
 `DELETE /v2/nfe/{ref}` com `justificativa` (15 a 255 caracteres), síncrono na SEFAZ. `cancelado` → cancelada; `erro_cancelamento` e 400/404/422 (ex.: `nfe_nao_autorizada`) → recusado, e a nota continua autorizada. 5xx ou rede: a API consulta a nota antes de concluir.

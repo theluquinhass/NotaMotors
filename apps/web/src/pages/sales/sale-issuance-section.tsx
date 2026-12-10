@@ -1,12 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  invoiceCorrectionInputSchema,
   ISSUANCE_STATUS_LABELS,
   issuanceCancelInputSchema,
   isIssuanceOpen,
+  MAX_INVOICE_CORRECTIONS,
+  type InvoiceCorrectionInput,
+  type InvoiceCorrectionResponse,
   type IssuanceCancelInput,
   type SaleIssuanceResponse,
 } from '@notamotors/shared';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../api/client';
@@ -146,7 +150,128 @@ export function SaleIssuanceSection({
       ) : null}
 
       {isOwner && issuance?.status === 'authorized' ? <CancelIssuance saleId={saleId} /> : null}
+
+      {issuance?.status === 'authorized' || issuance?.status === 'cancelled' ? (
+        <Corrections saleId={saleId} canSend={isOwner && issuance.status === 'authorized'} />
+      ) : null}
     </div>
+  );
+}
+
+type CorrectionsBody = { corrections: InvoiceCorrectionResponse[] };
+
+/**
+ * Cartas de correção (CC-e) da nota. Vale sempre a última autorizada; até 20 por nota.
+ * O conteúdo não é conferido aqui: o formulário lembra o que não pode ser corrigido.
+ */
+function Corrections({ saleId, canSend }: { saleId: string; canSend: boolean }) {
+  const queryClient = useQueryClient();
+  const textId = useId();
+  const key = ['sales', saleId, 'issuance', 'corrections'] as const;
+  const list = useQuery({
+    queryKey: key,
+    queryFn: () => api<CorrectionsBody>(`/sales/${saleId}/issuance/corrections`),
+  });
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<InvoiceCorrectionInput>({
+    resolver: zodResolver(invoiceCorrectionInputSchema),
+    defaultValues: { text: '' },
+  });
+
+  const corrections = list.data?.corrections ?? [];
+  const authorized = corrections.filter((c) => c.status === 'authorized');
+  const current = authorized.at(-1);
+  const full = authorized.length >= MAX_INVOICE_CORRECTIONS;
+
+  const submit = handleSubmit(async (input) => {
+    try {
+      const { correction } = await api<{ correction: InvoiceCorrectionResponse }>(
+        `/sales/${saleId}/issuance/corrections`,
+        { method: 'POST', body: input },
+      );
+      queryClient.setQueryData<CorrectionsBody>(key, (old) => ({
+        corrections: [...(old?.corrections ?? []), correction],
+      }));
+      if (correction.status === 'authorized') reset({ text: '' });
+    } catch (error) {
+      applyServerErrors(error, setError);
+    }
+  });
+
+  return (
+    <section aria-labelledby={`${textId}-title`} className="stack">
+      <h3 id={`${textId}-title`}>Carta de correção</h3>
+      {corrections.length > 0 ? (
+        <ol className="corrections">
+          {corrections.map((c) => (
+            <li key={c.id}>
+              <p className="list-meta">
+                {c.status === 'authorized'
+                  ? `Carta nº ${c.sequence ?? '—'} · ${formatDateTime(c.createdAt)}`
+                  : `Recusada pela SEFAZ · ${formatDateTime(c.createdAt)}`}
+                {c.id === current?.id ? ' · vale esta' : ''}
+              </p>
+              <p>{c.text}</p>
+              {c.status === 'rejected' ? (
+                <p className="form-error">
+                  {[c.sefazCode, c.sefazMessage].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="list-meta">Nenhuma carta de correção enviada.</p>
+      )}
+
+      {canSend && !full ? (
+        <form onSubmit={submit} noValidate aria-label="Enviar carta de correção">
+          <fieldset disabled={isSubmitting}>
+            <div className="field">
+              <label htmlFor={textId}>Correção</label>
+              <textarea
+                id={textId}
+                rows={3}
+                aria-invalid={errors.text ? true : undefined}
+                aria-describedby={`${textId}-hint`}
+                {...register('text')}
+              />
+              {errors.text ? (
+                <p className="field-error" role="alert">
+                  {errors.text.message}
+                </p>
+              ) : null}
+              <p id={`${textId}-hint`} className="field-hint">
+                De 15 a 1000 caracteres. Vale sempre a última carta, então repita o que ainda valer
+                das anteriores. Não podem ser corrigidos (documentação da Focus NFe): o que muda o
+                valor do imposto (base de cálculo, alíquota etc.), dados que mudem o emitente ou o
+                comprador, e a data de emissão ou de saída.
+              </p>
+            </div>
+            {errors.root ? (
+              <p className="form-error" role="alert">
+                {errors.root.message}
+              </p>
+            ) : null}
+            <div className="section-actions">
+              <button type="submit" className="button">
+                {isSubmitting ? 'Enviando…' : 'Enviar carta de correção'}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      ) : null}
+      {canSend && full ? (
+        <p className="list-meta">
+          Esta nota já tem {MAX_INVOICE_CORRECTIONS} cartas de correção, o máximo permitido.
+        </p>
+      ) : null}
+    </section>
   );
 }
 

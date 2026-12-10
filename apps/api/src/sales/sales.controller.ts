@@ -10,12 +10,15 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  invoiceCorrectionInputSchema,
   issuanceCancelInputSchema,
   SALE_FILTERS,
   saleCancelInputSchema,
   saleCreateInputSchema,
   saleInvoiceInputSchema,
   saleUpdateInputSchema,
+  type InvoiceCorrectionInput,
+  type InvoiceCorrectionResponse,
   type IssuanceCancelInput,
   type SaleCancelInput,
   type SaleCreateInput,
@@ -141,5 +144,25 @@ export class SalesController {
   ): Promise<{ issuance: SaleIssuanceResponse }> {
     requireOwner(auth, 'cancelar a nota fiscal');
     return { issuance: await this.issuances.cancel(auth, id, body.reason) };
+  }
+
+  /** Cartas de correção da nota da venda (dono e vendedor veem). */
+  @Get(':id/issuance/corrections')
+  async corrections(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+  ): Promise<{ corrections: InvoiceCorrectionResponse[] }> {
+    return { corrections: await this.issuances.corrections(auth, id) };
+  }
+
+  /** Envia uma carta de correção da nota autorizada (só o dono). */
+  @Post(':id/issuance/corrections')
+  async correct(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(invoiceCorrectionInputSchema)) body: InvoiceCorrectionInput,
+  ): Promise<{ correction: InvoiceCorrectionResponse }> {
+    requireOwner(auth, 'enviar carta de correção');
+    return { correction: await this.issuances.correct(auth, id, body.text) };
   }
 }

@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -54,6 +55,8 @@ export const invoiceIssuances = pgTable(
       columns: [t.storeId, t.saleId],
       foreignColumns: [sales.storeId, sales.id],
     }),
+    // Para as tabelas filhas (cartas de correção) apontarem com FK composta, como no resto.
+    unique('invoice_issuances_store_id_uq').on(t.storeId, t.id),
     uniqueIndex('invoice_issuances_active_sale_uq')
       .on(t.storeId, t.saleId)
       .where(sql`${t.status} in ('requested', 'processing', 'authorized')`),

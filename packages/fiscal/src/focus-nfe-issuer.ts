@@ -1,7 +1,10 @@
 import {
   CANCEL_REASON_MAX,
   CANCEL_REASON_MIN,
+  CORRECTION_TEXT_MAX,
+  CORRECTION_TEXT_MIN,
   type CancellationResult,
+  type CorrectionResult,
   type FiscalEnvironment,
   type FiscalIssuer,
   type IssuanceResult,
@@ -303,6 +306,60 @@ export class FocusNfeIssuer implements FiscalIssuer {
       };
     }
     throw new FocusNfeUnexpectedError(`Focus NFe respondeu ${res.status} no cancelamento`);
+  }
+
+  /**
+   * Carta de correção (`POST /v2/nfe/{ref}/carta_correcao` com `correcao`), síncrona na
+   * SEFAZ. Até 20 por nota e vale a última (documentação da Focus); o limite fica com quem chama.
+   */
+  async correct(input: {
+    reference: string;
+    environment: FiscalEnvironment;
+    text: string;
+  }): Promise<CorrectionResult> {
+    assertHomologation(input.environment);
+    const text = input.text.trim();
+    if (text.length < CORRECTION_TEXT_MIN || text.length > CORRECTION_TEXT_MAX) {
+      throw new Error(
+        `A carta de correção deve ter de ${CORRECTION_TEXT_MIN} a ${CORRECTION_TEXT_MAX} caracteres`,
+      );
+    }
+
+    const res = await this.request(
+      'POST',
+      `/nfe/${encodeURIComponent(input.reference)}/carta_correcao`,
+      { correcao: text },
+    );
+    if (res.status === 200) {
+      const body = (await res.json()) as FocusNfeStatusBody & {
+        numero_carta_correcao?: number | string | null;
+      };
+      const sefaz = { sefazCode: str(body.status_sefaz), sefazMessage: str(body.mensagem_sefaz) };
+      if (body.status === 'autorizado') {
+        const n = Number(body.numero_carta_correcao);
+        return {
+          reference: input.reference,
+          status: 'authorized',
+          sequence: Number.isInteger(n) && n > 0 ? n : null,
+          ...sefaz,
+        };
+      }
+      if (body.status === 'erro_autorizacao') {
+        return { reference: input.reference, status: 'rejected', sequence: null, ...sefaz };
+      }
+      throw new FocusNfeUnexpectedError('Status desconhecido na carta de correção');
+    }
+    if (res.status === 400 || res.status === 404 || res.status === 422) {
+      const body = await readError(res);
+      return {
+        reference: input.reference,
+        status: 'rejected',
+        sequence: null,
+        sefazCode: body.codigo ?? String(res.status),
+        sefazMessage: errorMessage(body),
+      };
+    }
+    throw new FocusNfeUnexpectedError(`Focus NFe respondeu ${res.status} na carta de correção`);
   }
 
   /** O webhook traz os mesmos dados da consulta, com o nosso `ref`. */

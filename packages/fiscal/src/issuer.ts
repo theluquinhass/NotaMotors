@@ -110,6 +110,20 @@ export interface CancellationResult {
 export const CANCEL_REASON_MIN = 15;
 export const CANCEL_REASON_MAX = 255;
 
+/** Resposta da carta de correção (síncrona na SEFAZ). */
+export interface CorrectionResult {
+  reference: string;
+  status: 'authorized' | 'rejected';
+  /** Número da carta na nota (devolvido pelo provedor quando autorizada). */
+  sequence: number | null;
+  sefazCode: string | null;
+  sefazMessage: string | null;
+}
+
+/** Texto da carta de correção: 15 a 1000 caracteres (documentação da Focus NFe). */
+export const CORRECTION_TEXT_MIN = 15;
+export const CORRECTION_TEXT_MAX = 1000;
+
 export interface FiscalIssuer {
   readonly provider: FiscalProvider;
   /**
@@ -132,6 +146,16 @@ export interface FiscalIssuer {
     environment: FiscalEnvironment;
     reason: string;
   }): Promise<CancellationResult>;
+
+  /**
+   * Carta de correção de uma nota autorizada. Erro de rede ou resposta desconhecida lança
+   * exceção (a consulta da nota não mostra as cartas, então não há como conferir depois).
+   */
+  correct(input: {
+    reference: string;
+    environment: FiscalEnvironment;
+    text: string;
+  }): Promise<CorrectionResult>;
 
   /** Lê o aviso (webhook) do provedor; null se não for de nota de venda. */
   parseWebhook(payload: unknown): IssuanceResult | null;

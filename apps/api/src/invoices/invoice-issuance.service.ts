@@ -7,9 +7,15 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { moneyFromDecimal, type SaleIssuanceResponse } from '@notamotors/shared';
+import {
+  MAX_INVOICE_CORRECTIONS,
+  moneyFromDecimal,
+  type InvoiceCorrectionResponse,
+  type SaleIssuanceResponse,
+} from '@notamotors/shared';
 import {
   type CancellationResult,
+  type CorrectionResult,
   type IssuanceResult,
   type FiscalIssuer,
   type FiscalRules,
@@ -23,6 +29,7 @@ import type { Database } from '../db/client.js';
 import { DATABASE } from '../db/database.module.js';
 import { isUniqueViolation } from '../db/errors.js';
 import {
+  invoiceCorrections,
   invoiceIssuances,
   parties,
   sales,
@@ -62,6 +69,18 @@ function toView(row: IssuanceRow): IssuanceView {
     cancelReason: row.cancelReason,
     cancelSefazCode: row.cancelSefazCode,
     cancelSefazMessage: row.cancelSefazMessage,
+  };
+}
+
+function toCorrectionView(row: typeof invoiceCorrections.$inferSelect): InvoiceCorrectionResponse {
+  return {
+    id: row.id,
+    text: row.text,
+    status: row.status,
+    sequence: row.sequence,
+    sefazCode: row.sefazCode,
+    sefazMessage: row.sefazMessage,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
@@ -232,6 +251,109 @@ export class InvoiceIssuanceService {
         .returning();
       return toView(row!);
     });
+  }
+
+  /** Cartas de correção da nota atual da venda (a mais antiga primeiro). */
+  corrections(auth: AuthContext, saleId: string): Promise<InvoiceCorrectionResponse[]> {
+    if (!isUuid(saleId)) throw new NotFoundException('Venda não encontrada');
+    return withTenant(this.db, auth, async (tx) => {
+      const issuance = await this.currentNote(tx, auth, saleId);
+      if (!issuance) return [];
+      const rows = await tx
+        .select()
+        .from(invoiceCorrections)
+        .where(
+          and(
+            eq(invoiceCorrections.storeId, auth.storeId),
+            eq(invoiceCorrections.issuanceId, issuance.id),
+          ),
+        )
+        .orderBy(invoiceCorrections.createdAt, invoiceCorrections.id);
+      return rows.map(toCorrectionView);
+    });
+  }
+
+  /**
+   * Envia uma carta de correção da nota autorizada da venda (só o dono, conferido na rota).
+   * Até 20 autorizadas por nota. A resposta da SEFAZ (aceita ou recusada) fica gravada.
+   * Sem resposta do provedor não há como conferir (a consulta não mostra as cartas): 503, e
+   * repetir não faz mal, porque vale a última carta.
+   */
+  async correct(
+    auth: AuthContext,
+    saleId: string,
+    text: string,
+  ): Promise<InvoiceCorrectionResponse> {
+    if (!isUuid(saleId)) throw new NotFoundException('Venda não encontrada');
+    const issuance = await withTenant(this.db, auth, async (tx) => {
+      const note = await this.currentNote(tx, auth, saleId);
+      if (note?.status !== 'authorized') {
+        throw new ConflictException('A carta de correção só vale para nota autorizada');
+      }
+      const [{ n } = { n: 0 }] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(invoiceCorrections)
+        .where(
+          and(
+            eq(invoiceCorrections.storeId, auth.storeId),
+            eq(invoiceCorrections.issuanceId, note.id),
+            eq(invoiceCorrections.status, 'authorized'),
+          ),
+        );
+      if (n >= MAX_INVOICE_CORRECTIONS) {
+        throw new ConflictException(
+          `Esta nota já tem ${MAX_INVOICE_CORRECTIONS} cartas de correção, o máximo permitido`,
+        );
+      }
+      return note;
+    });
+
+    let result: CorrectionResult;
+    try {
+      result = await this.issuer.correct({
+        reference: issuance.reference,
+        environment: ENVIRONMENT,
+        text,
+      });
+    } catch {
+      throw new ServiceUnavailableException(
+        'O provedor da nota não respondeu. A carta pode ter sido registrada; se reenviar, vale a última',
+      );
+    }
+
+    return withTenant(this.db, auth, async (tx) => {
+      const [row] = await tx
+        .insert(invoiceCorrections)
+        .values({
+          storeId: auth.storeId,
+          issuanceId: issuance.id,
+          text,
+          status: result.status,
+          sequence: result.status === 'authorized' ? result.sequence : null,
+          sefazCode: result.sefazCode,
+          sefazMessage: result.sefazMessage,
+          createdBy: auth.userId,
+        })
+        .returning();
+      return toCorrectionView(row!);
+    });
+  }
+
+  /** Nota mais recente da venda que chegou a ser autorizada (autorizada ou cancelada). */
+  private currentNote(tx: Tx, auth: AuthContext, saleId: string) {
+    return tx
+      .select()
+      .from(invoiceIssuances)
+      .where(
+        and(
+          eq(invoiceIssuances.storeId, auth.storeId),
+          eq(invoiceIssuances.saleId, saleId),
+          inArray(invoiceIssuances.status, ['authorized', 'cancelled']),
+        ),
+      )
+      .orderBy(desc(invoiceIssuances.requestedAt), desc(invoiceIssuances.id))
+      .limit(1)
+      .then((rows) => rows[0]);
   }
 
   /** Grava o cancelamento; só uma nota autorizada muda (repetido, não muda nada). */

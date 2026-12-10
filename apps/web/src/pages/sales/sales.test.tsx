@@ -5,7 +5,7 @@ import type {
   StockEntryDetailResponse,
   VehicleListResponse,
 } from '@notamotors/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeMe, mockApi, renderApp } from '../../test/render-app';
 
@@ -682,6 +682,121 @@ describe('invoice issued by NotaMotors', () => {
     renderApp(`/app/vendas/${SALE_ID}`);
     expect(await screen.findByText('Cancelamento recusado: 501 · Prazo fictício')).toBeTruthy();
     expect(screen.getByText('Autorizada')).toBeTruthy();
+  });
+
+  describe('correction letters', () => {
+    const TEXT = 'Correção do complemento do endereço do destinatário';
+    const authorizedNote = () =>
+      issuance({ status: 'authorized', accessKey: KEY, number: '7', series: '1' });
+    const letter = (overrides: Record<string, unknown> = {}) => ({
+      id: 'c1',
+      text: TEXT,
+      status: 'authorized',
+      sequence: 1,
+      sefazCode: '135',
+      sefazMessage: 'Evento registrado e vinculado a NF-e',
+      createdAt: '2026-12-10T12:00:00.000Z',
+      ...overrides,
+    });
+
+    it('owner sends a letter; the newest authorized one is marked as valid', async () => {
+      const calls = mockApi({
+        ...ME,
+        [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+        [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: authorizedNote() } },
+        [`GET /sales/${SALE_ID}/issuance/corrections`]: {
+          status: 200,
+          body: { corrections: [letter()] },
+        },
+        [`POST /sales/${SALE_ID}/issuance/corrections`]: {
+          status: 201,
+          body: { correction: letter({ id: 'c2', sequence: 2, text: `${TEXT} (segunda)` }) },
+        },
+      });
+      renderApp(`/app/vendas/${SALE_ID}`);
+      expect(await screen.findByText(/Carta nº 1 .* vale esta/)).toBeTruthy();
+
+      fill('Correção', 'curta');
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar carta de correção' }));
+      expect(
+        await screen.findByText('A correção precisa ter pelo menos 15 caracteres'),
+      ).toBeTruthy();
+      expect(calls.some((c) => c.key === `POST /sales/${SALE_ID}/issuance/corrections`)).toBe(
+        false,
+      );
+
+      fill('Correção', `${TEXT} (segunda)`);
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar carta de correção' }));
+      expect(await screen.findByText(/Carta nº 2 .* vale esta/)).toBeTruthy();
+      expect(screen.queryByText(/Carta nº 1 .* vale esta/)).toBeNull();
+      expect(postBody(calls, `POST /sales/${SALE_ID}/issuance/corrections`)).toEqual({
+        text: `${TEXT} (segunda)`,
+      });
+    });
+
+    it('shows a letter refused by SEFAZ with its message', async () => {
+      mockApi({
+        ...ME,
+        [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+        [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: authorizedNote() } },
+        [`GET /sales/${SALE_ID}/issuance/corrections`]: {
+          status: 200,
+          body: {
+            corrections: [
+              letter({
+                status: 'rejected',
+                sequence: null,
+                sefazCode: '573',
+                sefazMessage: 'Recusa fictícia',
+              }),
+            ],
+          },
+        },
+      });
+      renderApp(`/app/vendas/${SALE_ID}`);
+      expect(await screen.findByText(/Recusada pela SEFAZ/)).toBeTruthy();
+      expect(screen.getByText('573 · Recusa fictícia')).toBeTruthy();
+    });
+
+    it('a cancelled note shows its letters without the form; a seller never sees the form', async () => {
+      mockApi({
+        ...ME,
+        [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+        [`GET /sales/${SALE_ID}/issuance`]: {
+          status: 200,
+          body: {
+            issuance: issuance({
+              status: 'cancelled',
+              accessKey: KEY,
+              cancelledAt: '2026-12-10T13:00:00.000Z',
+              cancelReason: 'Venda desfeita a pedido do comprador',
+            }),
+          },
+        },
+        [`GET /sales/${SALE_ID}/issuance/corrections`]: {
+          status: 200,
+          body: { corrections: [letter()] },
+        },
+      });
+      renderApp(`/app/vendas/${SALE_ID}`);
+      expect(await screen.findByText(TEXT)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Enviar carta de correção' })).toBeNull();
+      cleanup();
+      vi.unstubAllGlobals();
+
+      mockApi({
+        'GET /auth/me': { status: 200, body: { ...fakeMe(), role: 'seller' } },
+        [`GET /sales/${SALE_ID}`]: { status: 200, body: confirmed() },
+        [`GET /sales/${SALE_ID}/issuance`]: { status: 200, body: { issuance: authorizedNote() } },
+        [`GET /sales/${SALE_ID}/issuance/corrections`]: {
+          status: 200,
+          body: { corrections: [] },
+        },
+      });
+      renderApp(`/app/vendas/${SALE_ID}`);
+      expect(await screen.findByText('Nenhuma carta de correção enviada.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Enviar carta de correção' })).toBeNull();
+    });
   });
 
   it('a seller sees the invoice status but cannot issue', async () => {

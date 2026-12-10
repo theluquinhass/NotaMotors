@@ -2159,3 +2159,22 @@ a.stat:hover {
 .viz-table th:first-child {
   text-align: left;
 }
+
+/* Cartas de correção da nota (seção "Nota fiscal" da venda). */
+.corrections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.corrections li {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.corrections li p {
+  margin: 0.15rem 0;
+}

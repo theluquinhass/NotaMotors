@@ -113,6 +113,13 @@
       "when": 1796919591861,
       "tag": "0015_invoice_cancellation",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796920049060,
+      "tag": "0016_invoice_corrections",
+      "breakpoints": true
     }
   ]
 }

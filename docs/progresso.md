@@ -1,5 +1,43 @@
 # Progresso
 
+## 10/12/2026 · Sessão 39 · Carta de correção
+
+**Horas:** ≈ 1,5 h (ajustar com o tempo real)
+
+**Bloco:** NF-e (marco 2, antecipado a pedido). Aprovada na sessão: tabela `invoice_corrections`.
+
+**Feito**
+
+- Migração `0016_invoice_corrections`:
+  - tabela `invoice_corrections`, com RLS;
+  - só cresce: `REVOKE UPDATE, DELETE` para a API, como em `status_events`;
+  - `invoice_issuances` ganhou a chave composta `(store_id, id)`, para a FK composta das cartas.
+- `packages/fiscal`: `correct` no emissor falso e na Focus (`POST /v2/nfe/{ref}/carta_correcao` com `correcao`).
+- Rotas:
+  - `GET /api/sales/:id/issuance/corrections`: lista as cartas (dono e vendedor);
+  - `POST` na mesma rota: envia uma carta (só o dono).
+- Regras do envio:
+  - só para nota autorizada (a cancelada mantém a lista, sem envio);
+  - texto de 15 a 1000 caracteres;
+  - no máximo 20 autorizadas por nota;
+  - recusa da SEFAZ gravada;
+  - provedor sem resposta: 503 sem gravar.
+- Tela da venda, "Carta de correção":
+  - lista com número, data e "vale esta" na última autorizada;
+  - recusas com a mensagem da SEFAZ;
+  - formulário com o que não pode ser corrigido (fonte: Focus).
+- Testes:
+  - pacote `fiscal`;
+  - API: autorizada, recusada, nota cancelada, limite de 20, provedor fora do ar, vendedor, texto curto;
+  - isolamento: a tabela entra na lista e a API não altera nem apaga cartas;
+  - tela.
+- `pnpm check` passando (433 testes). Migração aplicada no banco local.
+
+**Próximo passo**
+
+- Contador: a norma do que a CC-e não pode corrigir e se há prazo no RN.
+- DANFE e XMLs, quando houver armazenamento S3.
+
 ## 10/12/2026 · Sessão 38 · Cancelamento da NF-e
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

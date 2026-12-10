@@ -5,6 +5,7 @@ import { createDatabase, type Database } from './client.js';
 import { asPgError } from './errors.js';
 import {
   acquisitions,
+  invoiceCorrections,
   invoiceIssuances,
   memberships,
   parties,
@@ -119,12 +120,22 @@ describe('tenant isolation (RLS)', () => {
         await tx
           .insert(salePayments)
           .values({ storeId, saleId: sale!.id, method: 'pix', amount: '2000.00' });
-        await tx.insert(invoiceIssuances).values({
+        const [issuance] = await tx
+          .insert(invoiceIssuances)
+          .values({
+            storeId,
+            saleId: sale!.id,
+            reference: `nm-teste-${storeId}`,
+            provider: 'fake',
+            environment: 'homologation',
+          })
+          .returning();
+        await tx.insert(invoiceCorrections).values({
           storeId,
-          saleId: sale!.id,
-          reference: `nm-teste-${storeId}`,
-          provider: 'fake',
-          environment: 'homologation',
+          issuanceId: issuance!.id,
+          text: 'Correção fictícia do endereço',
+          status: 'authorized',
+          sequence: 1,
         });
         await tx.insert(storeInvites).values({
           storeId,
@@ -169,6 +180,7 @@ describe('tenant isolation (RLS)', () => {
       expect(await tx.select().from(salePayments)).toEqual([]);
       expect(await tx.select().from(storeInvites)).toEqual([]);
       expect(await tx.select().from(invoiceIssuances)).toEqual([]);
+      expect(await tx.select().from(invoiceCorrections)).toEqual([]);
       expect(await tx.select().from(storeExpenses)).toEqual([]);
     });
     // Fora de transação nenhuma, também nada.
@@ -191,6 +203,7 @@ describe('tenant isolation (RLS)', () => {
       expect((await tx.select().from(salePayments)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(storeInvites)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(invoiceIssuances)).map((r) => r.storeId)).toEqual([storeA]);
+      expect((await tx.select().from(invoiceCorrections)).map((r) => r.storeId)).toEqual([storeA]);
       expect((await tx.select().from(storeExpenses)).map((r) => r.storeId)).toEqual([storeA]);
     });
   });
@@ -370,6 +383,22 @@ describe('tenant isolation (RLS)', () => {
     // Força reaproveitar conexões do pool sem contexto.
     for (let i = 0; i < 5; i++) {
       expect(await app.select().from(stores)).toEqual([]);
+    }
+  });
+
+  it('correction letters are append-only for the API (no update, no delete)', async () => {
+    for (const write of [
+      (tx: Parameters<Parameters<typeof asA>[0]>[0]) =>
+        tx.update(invoiceCorrections).set({ text: 'Alterada depois do envio' }),
+      (tx: Parameters<Parameters<typeof asA>[0]>[0]) => tx.delete(invoiceCorrections),
+    ]) {
+      let error: unknown;
+      try {
+        await asA(write);
+      } catch (e) {
+        error = e;
+      }
+      expect(asPgError(error).code).toBe(PG_INSUFFICIENT_PRIVILEGE);
     }
   });
 

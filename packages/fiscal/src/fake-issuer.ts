@@ -1,5 +1,6 @@
 import type {
   CancellationResult,
+  CorrectionResult,
   FiscalEnvironment,
   FiscalIssuer,
   IssuanceResult,
@@ -93,6 +94,44 @@ export class FakeFiscalIssuer implements FiscalIssuer {
     return {
       reference: input.reference,
       status: 'cancelled',
+      sefazCode: '135',
+      sefazMessage: 'Evento registrado e vinculado a NF-e (simulado)',
+    };
+  }
+
+  /** O que a "SEFAZ" responde à próxima carta de correção. */
+  private correctionOutcome: 'authorized' | 'rejected' | 'network_error' = 'authorized';
+  private corrections = new Map<string, number>();
+
+  willCorrect(outcome: 'authorized' | 'rejected' | 'network_error'): void {
+    this.correctionOutcome = outcome;
+  }
+
+  async correct(input: {
+    reference: string;
+    environment: FiscalEnvironment;
+    text: string;
+  }): Promise<CorrectionResult> {
+    if (input.environment !== 'homologation') {
+      throw new Error('Emissor falso só aceita homologação');
+    }
+    if (this.correctionOutcome === 'network_error') throw new Error('Falha de rede simulada');
+    const note = this.notes.get(input.reference);
+    if (note?.status !== 'authorized' || this.correctionOutcome === 'rejected') {
+      return {
+        reference: input.reference,
+        status: 'rejected',
+        sequence: null,
+        sefazCode: '999',
+        sefazMessage: 'Carta de correção recusada (simulado)',
+      };
+    }
+    const sequence = (this.corrections.get(input.reference) ?? 0) + 1;
+    this.corrections.set(input.reference, sequence);
+    return {
+      reference: input.reference,
+      status: 'authorized',
+      sequence,
       sefazCode: '135',
       sefazMessage: 'Evento registrado e vinculado a NF-e (simulado)',
     };

@@ -49,3 +49,28 @@ export const issuanceCancelInputSchema = z.object({
 });
 
 export type IssuanceCancelInput = z.infer<typeof issuanceCancelInputSchema>;
+
+/** Até 20 cartas de correção por nota; vale a última (documentação da Focus NFe). */
+export const MAX_INVOICE_CORRECTIONS = 20;
+
+/** Texto da carta de correção: 15 a 1000 caracteres (documentação da Focus NFe). */
+export const invoiceCorrectionInputSchema = z.object({
+  text: z
+    .string({ error: 'Escreva a correção' })
+    .trim()
+    .min(15, { error: 'A correção precisa ter pelo menos 15 caracteres' })
+    .max(1000, { error: 'A correção pode ter no máximo 1000 caracteres' }),
+});
+
+export type InvoiceCorrectionInput = z.infer<typeof invoiceCorrectionInputSchema>;
+
+/** Carta de correção enviada (aceita ou recusada pela SEFAZ), da mais antiga à mais nova. */
+export interface InvoiceCorrectionResponse {
+  id: string;
+  text: string;
+  status: 'authorized' | 'rejected';
+  sequence: number | null;
+  sefazCode: string | null;
+  sefazMessage: string | null;
+  createdAt: string;
+}
