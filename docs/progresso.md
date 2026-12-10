@@ -1,5 +1,21 @@
 # Progresso
 
+## 09/12/2026 · Sessão 29 · Comparação de publicação
+
+**Horas:** ≈ 0,5 h (ajustar com o tempo real)
+
+**Bloco:** Base (publicação)
+
+**Feito**
+
+- `docs/publicacao.md`: exigências (PostgreSQL 18 por causa do `uuidv7()`, papel da API com RLS, Node sempre ligado, S3, São Paulo, domínio próprio), cinco opções com custo estimado e fontes.
+- Descartados: Magalu Cloud DBaaS (só até o PostgreSQL 17), Render e Railway (sem São Paulo), Supabase, Azure.
+- Recomendação: Fly.io em `gru` + Neon em `sa-east-1`, ~US$ 25–30/mês; alternativa com um fornecedor só: Fly.io + Managed Postgres, ~US$ 45/mês.
+
+**Próximo passo**
+
+Opção A decidida (Fly.io + Neon). Falta: teto de custo e domínio. Depois: conferir os itens de "Antes de contratar" e configurar a publicação.
+
 ## 09/12/2026 · Sessão 28 · Certificado digital A1
 
 **Horas:** ≈ 2 h (ajustar com o tempo real)

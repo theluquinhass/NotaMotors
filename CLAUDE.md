@@ -53,7 +53,7 @@ Volume do Postgres criado antes de 27/11/2026 não tem o papel `notamotors_app` 
 - Testes: Vitest; banco real via Docker Compose para testes de integração.
 - Filas: adiar; tendência para pg-boss quando houver emissão.
 - XML e DANFE em armazenamento compatível com S3.
-- Publicação: decidir no fim do bloco Base.
+- Publicação (decidido em 09/12/2026): API no Fly.io (`gru`, São Paulo), Postgres 18 no Neon (`sa-east-1`), telas estáticas em CDN. Detalhes em `docs/publicacao.md`.
 - Código em inglês; telas e mensagens em português.
 
 ## Escopo atual: marco 1 (estoque e vendas, SEM nota)
@@ -185,7 +185,7 @@ Contexto conferido em 26/11/2026 (reconferir antes de cada entrega):
 - Estado piloto: **Rio Grande do Norte (Parelhas)**, decidido em 01/12/2026. NF-e do RN é autorizada pela SVRS.
 - RENAVE: a loja piloto **não aderiu** (01/12/2026) e o prazo venceu em ~28/09/2026, sem prorrogação achada. Integradora a escolher: candidatas IntegraRenave, Renavix e Renave Fácil, nenhuma com autorização comprovada; perguntas prontas em `docs/renave.md`.
 - API fiscal: recomendação **Focus NFe** (`docs/api-fiscal.md`), a confirmar com o suporte (idempotência do `ref`, homologação no plano). As duas candidatas exigem certificado A1 até em homologação.
-- Publicação (fim do bloco Base): escolher provedor para API, front e Postgres (região São Paulo) e o custo mensal aceitável.
+- Publicação (fim do bloco Base): escolher provedor para API, front e Postgres (região São Paulo) e o custo mensal aceitável. Comparação em `docs/publicacao.md`. **Decidido em 09/12/2026: Fly.io (`gru`) para a API + Neon (`sa-east-1`) para o Postgres**, ~US$ 25–30/mês. Falta: teto de custo e domínio. Banco gerenciado precisa ser PostgreSQL 18 (`uuidv7()`).
 - Inscrição estadual: só o formato genérico é conferido; regra por UF aguarda fonte oficial (`docs/pendencias-contador.md`, item 1).
 
 ## Como trabalhar
