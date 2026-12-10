@@ -127,7 +127,7 @@ describe('sales', () => {
       paymentsTotal: 5_290_000,
       buyer: { id: buyer.id, name: 'Comprador Fictício' },
       salesperson: { id: userId },
-      vehicle: { brand: 'Volkswagen', model: 'Gol', plate: 'VND1A23' },
+      vehicle: { category: 'car', brand: 'Volkswagen', model: 'Gol', plate: 'VND1A23' },
       stockEntry: { id: entry.id, status: 'available', totalCost: 4_500_000 },
       confirmedAt: null,
     });

@@ -35,7 +35,8 @@ function Checklist({ checklist }: { checklist: FiscalChecklist }) {
       <ul className="checklist">
         {(Object.keys(CHECKLIST_LABELS) as (keyof FiscalChecklist)[]).map((key) => (
           <li key={key} className={checklist[key] ? 'done' : undefined}>
-            <span aria-hidden="true">{checklist[key] ? '✓' : '○'}</span> {CHECKLIST_LABELS[key]}
+            {/* O marcador (bolinha cheia ou vazia) vem do CSS de .checklist. */}
+            {CHECKLIST_LABELS[key]}
             <span className="sr-only">{checklist[key] ? ' (preenchido)' : ' (pendente)'}</span>
           </li>
         ))}

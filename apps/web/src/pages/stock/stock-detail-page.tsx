@@ -22,9 +22,10 @@ import { RenaveSection } from './renave-section';
 import { ReserveForm } from './reserve-form';
 import { StatusBadge } from './status-badge';
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
+/** `wide`: no celular ocupa a linha toda (valor longo sem espaço, como o chassi). */
+function Detail({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
-    <div>
+    <div className={wide ? 'wide' : undefined}>
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
@@ -149,7 +150,9 @@ export function StockDetailPage({ me }: { me: MeResponse }) {
               <Detail label="Placa">
                 {e.vehicle.plate ? formatPlate(e.vehicle.plate) : 'Sem placa'}
               </Detail>
-              <Detail label="Chassi">{e.vehicle.chassis}</Detail>
+              <Detail label="Chassi" wide>
+                {e.vehicle.chassis}
+              </Detail>
               <Detail label="RENAVAM">{e.vehicle.renavam ?? 'Não informado'}</Detail>
               <Detail label="Cor">{e.vehicle.color ?? 'Não informada'}</Detail>
               <Detail label="Combustível">

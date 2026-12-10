@@ -86,6 +86,7 @@ export class SalesService {
         )::text`,
         vehicle: {
           id: vehicles.id,
+          category: vehicles.category,
           brand: vehicles.brand,
           model: vehicles.model,
           version: vehicles.version,

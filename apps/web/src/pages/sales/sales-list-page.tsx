@@ -12,6 +12,7 @@ import { Link, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { useListTotals } from '../../api/use-list-totals';
 import { AppLayout } from '../../components/app-layout';
+import { VehicleThumb } from '../../components/vehicle-thumb';
 import { formatDate } from '../../format';
 import { vehicleTitle } from '../vehicles/vehicle-labels';
 import { SaleStatusBadge } from './sale-status-badge';
@@ -112,20 +113,23 @@ export function SalesListPage({ me }: { me: MeResponse }) {
           <ul className="list" aria-label="Vendas">
             {list.data.items.map((s) => (
               <li key={s.id}>
-                <Link to={`/app/vendas/${s.id}`}>
-                  <span className="list-row">
-                    <span className="list-title">{vehicleTitle(s.vehicle)}</span>
-                    <SaleStatusBadge status={s.status} />
-                  </span>
-                  <span className="list-row">
-                    <span className="list-meta">
-                      {[
-                        s.vehicle.plate ? formatPlate(s.vehicle.plate) : 'Sem placa',
-                        s.buyer.name,
-                        formatDate(s.soldOn),
-                      ].join(' · ')}
+                <Link className="with-thumb" to={`/app/vendas/${s.id}`}>
+                  <VehicleThumb category={s.vehicle.category} />
+                  <span className="list-body">
+                    <span className="list-row">
+                      <span className="list-title">{vehicleTitle(s.vehicle)}</span>
+                      <SaleStatusBadge status={s.status} />
                     </span>
-                    <span className="price">{formatBrl(s.price)}</span>
+                    <span className="list-row">
+                      <span className="list-meta">
+                        {[
+                          s.vehicle.plate ? formatPlate(s.vehicle.plate) : 'Sem placa',
+                          s.buyer.name,
+                          formatDate(s.soldOn),
+                        ].join(' · ')}
+                      </span>
+                      <span className="price">{formatBrl(s.price)}</span>
+                    </span>
                   </span>
                 </Link>
               </li>

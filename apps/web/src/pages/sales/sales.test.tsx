@@ -49,6 +49,7 @@ const TRADE_VEHICLE_ID = '01a21cdf-0000-7000-8000-000000000012';
 // Dados fictícios.
 const vehicle = {
   id: '01a21cdf-0000-7000-8000-000000000011',
+  category: 'car' as const,
   brand: 'Volkswagen',
   model: 'Gol',
   version: '1.0 MPI',

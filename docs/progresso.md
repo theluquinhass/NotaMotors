@@ -49,9 +49,13 @@ Quase tudo em CSS compartilhado, para não mexer nos arquivos de estoque que a s
 
 **Pendente**
 
-- Celular: o chassi (17 caracteres) ainda quebra em 2 linhas na coluna estreita; resolver fazendo o campo ocupar a linha toda em `stock-detail-page.tsx`.
-- Seção "Dados para o RENAVE": a lista de pendências encosta nos detalhes logo abaixo (falta espaço); é da sessão do RENAVE.
-- Lista de vendas sem ícone de carro/moto (a API não devolve o tipo).
+Resolvidas na mesma data (sessão 27):
+
+- Chassi no celular: `Detail` com `wide` em `stock-detail-page.tsx` ocupa a linha toda abaixo de 480px.
+- RENAVE: linha e espaço entre a lista de pendências e o que vem depois (`.checklist + *`).
+- Lista de vendas com ícone de carro/moto: `SaleResponse.vehicle.category` (só leitura, coluna já existia), conferido no e2e de vendas.
+- Achado na revisão: a lista "Para emitir nota fiscal" (Empresa) mostrava dois marcadores (✓/○ em texto e a bolinha do CSS); ficou só a bolinha.
+- `pnpm check` passando (318 testes).
 
 **Próximo passo**
 

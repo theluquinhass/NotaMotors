@@ -1141,6 +1141,13 @@ form.form-wide > fieldset > .form-actions {
   box-shadow: inset 0 0 0 2px var(--surface);
 }
 
+/* Separa a lista de pendências do que vem depois (detalhes ou formulário). */
+.checklist + * {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
 /* ==========================================================================
    Busca, filtros, listas e paginação
    ========================================================================== */
@@ -1463,11 +1470,15 @@ form.form-wide > fieldset > .form-actions {
   min-width: 0;
 }
 
-/* Celular: sempre duas colunas. */
+/* Celular: sempre duas colunas; valor longo sem espaço (chassi) ocupa a linha toda. */
 @media (max-width: 480px) {
   .details {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.9rem 1rem;
+  }
+
+  .details .wide {
+    grid-column: 1 / -1;
   }
 }
 

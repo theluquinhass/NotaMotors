@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Money } from './money.js';
-import { vehicleInputSchema } from './vehicles.js';
+import { vehicleInputSchema, type VehicleCategory } from './vehicles.js';
 import { isValidNfeKey, normalizeNfeKey } from './nfe-key.js';
 import {
   isoDateSchema,
@@ -161,6 +161,8 @@ export interface SaleResponse {
   };
   vehicle: {
     id: string;
+    /** Carro ou moto (ícone nas listas). */
+    category: VehicleCategory;
     brand: string;
     model: string;
     version: string | null;
