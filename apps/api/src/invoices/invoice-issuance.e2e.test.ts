@@ -19,7 +19,7 @@ import {
 import { AccessService } from '../access/access.service.js';
 import type { AuthContext } from '../auth/auth-context.js';
 import { createDatabase, type Database } from '../db/client.js';
-import { invoiceIssuances, stores, subscriptions } from '../db/schema/index.js';
+import { invoiceIssuances, storeCertificates, stores, subscriptions } from '../db/schema/index.js';
 import { withTenant } from '../db/tenant.js';
 import { InvoiceIssuanceService } from './invoice-issuance.service.js';
 
@@ -109,21 +109,29 @@ describe('invoice issuance (fake issuer)', () => {
     return { ...owner, auth, saleId: sale.id };
   }
 
-  /** Assinatura ativa e cadastro fiscal completo (o certificado ainda não existe no app). */
-  async function readyToIssue(storeId: string) {
+  /** Assinatura ativa e cadastro fiscal completo, com certificado A1 válido (fictício). */
+  async function readyToIssue(storeId: string, certificate: 'valid' | 'expired' = 'valid') {
+    const cnpj = await fakeCnpj();
     await admin
       .update(subscriptions)
       .set({ status: 'active', currentPeriodEnd: sql`now() + interval '30 days'` })
       .where(eq(subscriptions.storeId, storeId));
     await admin
       .update(stores)
-      .set({
-        fiscalStatus: 'complete',
-        cnpj: await fakeCnpj(),
-        stateRegistration: '200000000',
-        uf: 'RN',
-      })
+      .set({ fiscalStatus: 'complete', cnpj, stateRegistration: '200000000', uf: 'RN' })
       .where(eq(stores.id, storeId));
+    await admin.insert(storeCertificates).values({
+      storeId,
+      holderName: 'LOJA FICTICIA LTDA',
+      cnpj,
+      serialNumber: '01',
+      fingerprintSha256: 'AA',
+      validFrom: new Date(Date.now() - 400 * 86_400_000),
+      validTo: new Date(Date.now() + (certificate === 'valid' ? 1 : -1) * 30 * 86_400_000),
+      // Conteúdo irrelevante aqui: o emissor falso não abre o certificado.
+      pfxEncrypted: Buffer.from('teste'),
+      passwordEncrypted: Buffer.from('teste'),
+    });
   }
 
   const rowsOf = (saleId: string) =>
@@ -155,6 +163,18 @@ describe('invoice issuance (fake issuer)', () => {
       message: RULES_PENDING_MESSAGE,
     });
     expect(pending.issuer.calls).toBe(0);
+    expect(await rowsOf(saleId)).toEqual([]);
+  });
+
+  it('an expired certificate blocks issuance even if fiscal_status says complete (422)', async () => {
+    const { auth, saleId, storeId } = await storeWithSale();
+    await readyToIssue(storeId, 'expired');
+    const { svc, issuer } = service();
+    await expect(svc.request(auth, saleId)).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining('certificado digital') as unknown,
+    });
+    expect(issuer.calls).toBe(0);
     expect(await rowsOf(saleId)).toEqual([]);
   });
 

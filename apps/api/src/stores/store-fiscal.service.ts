@@ -1,15 +1,23 @@
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
-import type { StoreFiscalInput, StoreFiscalResponse, Uf } from '@notamotors/shared';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import type {
+  FiscalChecklist,
+  StoreCertificateSummary,
+  StoreFiscalInput,
+  StoreFiscalResponse,
+  Uf,
+} from '@notamotors/shared';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { AuthContext } from '../auth/auth-context.js';
 import type { Database } from '../db/client.js';
 import { DATABASE } from '../db/database.module.js';
 import { isUniqueViolation } from '../db/errors.js';
-import { storeTaxRegimes, stores } from '../db/schema/index.js';
+import { storeCertificates, storeTaxRegimes, stores } from '../db/schema/index.js';
 import { withTenant, type Tx } from '../db/tenant.js';
 
 /** "2026-03-01" → "01/03/2026" */
 const br = (iso: string) => iso.split('-').reverse().join('/');
+
+const DAY_MS = 86_400_000;
 
 @Injectable()
 export class StoreFiscalService {
@@ -28,7 +36,7 @@ export class StoreFiscalService {
           .where(eq(stores.id, auth.storeId));
 
         await this.applyRegime(tx, auth, input.regime, input.regimeValidFrom);
-        return this.read(tx, auth.storeId);
+        return this.syncAndRead(tx, auth.storeId);
       });
     } catch (error) {
       if (isUniqueViolation(error, 'stores_cnpj_uq')) {
@@ -78,7 +86,26 @@ export class StoreFiscalService {
       .values({ storeId: auth.storeId, regime, validFrom, createdBy: auth.userId });
   }
 
-  private async read(tx: Tx, storeId: string): Promise<StoreFiscalResponse> {
+  /**
+   * Recalcula `fiscal_status` (o que a emissão confere) e devolve os dados atualizados.
+   * Chamar depois de qualquer mudança nos dados fiscais ou no certificado.
+   */
+  async syncAndRead(tx: Tx, storeId: string): Promise<StoreFiscalResponse> {
+    const fiscal = await this.read(tx, storeId);
+    const [store] = await tx
+      .update(stores)
+      .set({ fiscalStatus: fiscal.fiscalStatus })
+      .where(eq(stores.id, storeId))
+      .returning({ id: stores.id });
+    if (!store) throw new Error('Loja do contexto não encontrada');
+    return fiscal;
+  }
+
+  /**
+   * Situação calculada na hora, pelo relógio do banco: um certificado que venceu deixa a
+   * loja incompleta mesmo sem nenhuma alteração gravada.
+   */
+  async read(tx: Tx, storeId: string): Promise<StoreFiscalResponse> {
     const [store] = await tx.select().from(stores).where(eq(stores.id, storeId)).limit(1);
     if (!store) throw new Error('Loja do contexto não encontrada');
 
@@ -89,21 +116,57 @@ export class StoreFiscalService {
       .orderBy(desc(storeTaxRegimes.validFrom))
       .limit(1);
 
+    const [cert] = await tx
+      .select({
+        holderName: storeCertificates.holderName,
+        cnpj: storeCertificates.cnpj,
+        serialNumber: storeCertificates.serialNumber,
+        fingerprintSha256: storeCertificates.fingerprintSha256,
+        validFrom: storeCertificates.validFrom,
+        validTo: storeCertificates.validTo,
+        createdAt: storeCertificates.createdAt,
+        now: sql<string>`now()`.mapWith((v: string | Date) => new Date(v)),
+      })
+      .from(storeCertificates)
+      .where(and(eq(storeCertificates.storeId, storeId), isNull(storeCertificates.deactivatedAt)))
+      .limit(1);
+
+    const certificate: StoreCertificateSummary | null = cert
+      ? {
+          holderName: cert.holderName,
+          cnpj: cert.cnpj,
+          serialNumber: cert.serialNumber,
+          fingerprintSha256: cert.fingerprintSha256,
+          validFrom: cert.validFrom.toISOString(),
+          validTo: cert.validTo.toISOString(),
+          daysToExpire: Math.floor((cert.validTo.getTime() - cert.now.getTime()) / DAY_MS),
+          matchesStoreCnpj: cert.cnpj === store.cnpj,
+          uploadedAt: cert.createdAt.toISOString(),
+        }
+      : null;
+
+    const checklist: FiscalChecklist = {
+      cnpj: store.cnpj !== null,
+      stateRegistration: store.stateRegistration !== null,
+      regime: regime !== undefined,
+      certificate:
+        cert !== undefined &&
+        cert.cnpj === store.cnpj &&
+        cert.validFrom <= cert.now &&
+        cert.now < cert.validTo,
+    };
+    const complete = store.uf !== null && Object.values(checklist).every(Boolean);
+
     return {
       id: store.id,
       name: store.name,
       cnpj: store.cnpj,
       stateRegistration: store.stateRegistration,
       uf: store.uf as Uf | null,
-      fiscalStatus: store.fiscalStatus,
+      fiscalStatus: complete ? 'complete' : 'incomplete',
       regime: regime ?? null,
-      checklist: {
-        cnpj: store.cnpj !== null,
-        stateRegistration: store.stateRegistration !== null,
-        regime: regime !== undefined,
-        // Certificado digital: marco 2.
-        certificate: false,
-      },
+      checklist,
+      certificate,
     };
   }
 }

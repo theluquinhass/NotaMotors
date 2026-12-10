@@ -1,5 +1,61 @@
 # Progresso
 
+## 09/12/2026 · Sessão 28 · Certificado digital A1
+
+**Horas:** ≈ 2 h (ajustar com o tempo real)
+
+**Bloco:** marco 2, cadastro fiscal (antecipado a pedido). Aprovados na sessão: tabela nova e dependência `node-forge`.
+
+**Feito**
+
+- Migração `0012_store_certificates`, com RLS. A tabela guarda:
+  - titular, CNPJ, número de série, impressão digital SHA-256 e validade;
+  - o `.pfx` e a senha criptografados (bytea, AES-256-GCM).
+- Regras da tabela:
+  - um certificado ativo por loja (índice único parcial);
+  - ao desativar, o banco exige que o arquivo e a senha sejam apagados (check).
+- `apps/api/src/crypto/secret-box.ts`:
+  - AES-256-GCM com a chave em `CERTIFICATE_ENCRYPTION_KEY` (32 bytes em base64, fora do banco);
+  - o "contexto" (loja e campo) entra como dado autenticado, então um segredo copiado para outra loja ou outro campo não abre;
+  - a chave só é lida no envio, então a API sobe sem ela.
+- `apps/api/src/stores/pfx.ts` (node-forge) abre o `.pfx` e escolhe o certificado que tem a chave privada.
+  - CNPJ lido no otherName ICP-Brasil `2.16.76.1.3.3`, ou no fim do CN ("RAZÃO:CNPJ").
+  - Conferido com arquivo do OpenSSL 3 (AES-256, MAC SHA-256) e com o formato antigo (`-legacy`).
+- Rotas, só o dono (vendedor recebe 403):
+  - `PUT /api/stores/current/certificate` (`{ fileBase64, password }`) recusa senha errada (400), arquivo inválido ou sem chave privada (400), vencido ou ainda não válido (422), CNPJ diferente do da empresa, sem CNPJ (e-CPF) ou empresa sem CNPJ (422);
+  - o envio novo substitui o ativo;
+  - `DELETE` remove.
+- Resposta da API:
+  - o arquivo e a senha nunca voltam;
+  - `StoreFiscalResponse.certificate` traz o resumo, com `daysToExpire` pelo relógio do banco e `matchesStoreCnpj`.
+- Lista "Para emitir nota fiscal":
+  - `certificate` só é verdadeiro com certificado ativo, dentro da validade e do mesmo CNPJ;
+  - `fiscal_status` é recalculado a cada alteração (dados fiscais ou certificado).
+- A emissão (`InvoiceIssuanceService`) confere o certificado na hora, além do `fiscal_status`: um certificado que venceu depois bloqueia a emissão (422).
+- Tela "Empresa", seção "Certificado digital (A1)":
+  - resumo do certificado;
+  - aviso a 30 dias do vencimento; vencido ou de outro CNPJ, aviso em vermelho;
+  - envio do arquivo e da senha, troca e remoção (só o dono).
+- Testes:
+  - leitura do `.pfx`, com certificados fictícios gerados na hora em `apps/api/test/certificates.ts` (nenhum arquivo real no repositório);
+  - ponta a ponta das rotas, incluindo criptografia no banco e isolamento entre lojas (RLS);
+  - emissão com certificado vencido;
+  - tela.
+- `.env.example` com `CERTIFICATE_ENCRYPTION_KEY`. Chave local gerada no `.env` de desenvolvimento.
+- `pnpm check` passando (342 testes).
+
+**Atenção**
+
+- Produção precisa de outra chave, guardada no provedor. Trocar a chave deixa os certificados já gravados ilegíveis: as lojas teriam que reenviar.
+- Ainda não há rotação de chave (o formato já tem um byte de versão para isso).
+
+**Próximo passo**
+
+- Criptografar o código de segurança do CRV com o mesmo `SecretBox` (outra chave ou contexto próprio).
+- Com o certificado real da loja piloto:
+  - enviar o certificado à Focus NFe em homologação (`POST /v2/empresas`, `dry_run=1` primeiro);
+  - fazer o `FocusNfeIssuer`.
+
 ## 09/12/2026 · Sessão 24 · Dados do RENAVE no estoque
 
 **Horas:** ≈ 1,5 h (ajustar com o tempo real)

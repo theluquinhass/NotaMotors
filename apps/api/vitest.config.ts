@@ -22,6 +22,8 @@ export default defineConfig({
       DATABASE_URL: process.env.DATABASE_URL_TEST ?? '',
       // Consultas de conferência dos testes usam o dono das tabelas (ignora o RLS).
       DATABASE_ADMIN_URL: process.env.DATABASE_ADMIN_URL_TEST ?? '',
+      // Chave fixa e pública, só para testes (32 bytes em base64). Nunca usar fora deles.
+      CERTIFICATE_ENCRYPTION_KEY: 'dGVzdGUtdGVzdGUtdGVzdGUtdGVzdGUtdGVzdGUtMzI=',
     },
   },
 });

@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Inject, NotFoundException, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Inject, NotFoundException, Put } from '@nestjs/common';
 import {
+  storeCertificateInputSchema,
   storeFiscalInputSchema,
   type CurrentStoreResponse,
+  type StoreCertificateInput,
   type StoreFiscalInput,
   type StoreFiscalResponse,
 } from '@notamotors/shared';
@@ -14,6 +16,7 @@ import type { Database } from '../db/client.js';
 import { DATABASE } from '../db/database.module.js';
 import { stores } from '../db/schema/index.js';
 import { withTenant } from '../db/tenant.js';
+import { StoreCertificateService } from './store-certificate.service.js';
 import { StoreFiscalService } from './store-fiscal.service.js';
 
 @Controller('stores')
@@ -21,6 +24,7 @@ export class StoresController {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly fiscal: StoreFiscalService,
+    private readonly certificates: StoreCertificateService,
   ) {}
 
   @Get('current/fiscal')
@@ -36,6 +40,25 @@ export class StoresController {
   ): Promise<StoreFiscalResponse> {
     requireOwner(auth, 'alterar os dados fiscais');
     return this.fiscal.update(auth, body);
+  }
+
+  /**
+   * Certificado digital A1 (.pfx em base64 e a senha). Só o dono envia.
+   * Um envio novo substitui o certificado ativo.
+   */
+  @Put('current/certificate')
+  uploadCertificate(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(storeCertificateInputSchema)) body: StoreCertificateInput,
+  ): Promise<StoreFiscalResponse> {
+    requireOwner(auth, 'enviar o certificado digital');
+    return this.certificates.upload(auth, body);
+  }
+
+  @Delete('current/certificate')
+  removeCertificate(@CurrentAuth() auth: AuthContext): Promise<StoreFiscalResponse> {
+    requireOwner(auth, 'remover o certificado digital');
+    return this.certificates.remove(auth);
   }
 
   /** Dados da loja logada. Rota do dashboard: exige sessão e acesso liberado. */

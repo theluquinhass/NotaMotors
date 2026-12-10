@@ -25,6 +25,7 @@ import {
   parties,
   sales,
   stockEntries,
+  storeCertificates,
   storeTaxRegimes,
   stores,
   vehicles,
@@ -208,11 +209,28 @@ export class InvoiceIssuanceService {
     }
 
     const [store] = await tx.select().from(stores).where(eq(stores.id, auth.storeId)).limit(1);
+    // O certificado é conferido na hora: `fiscal_status` não percebe sozinho que ele venceu.
+    const [certificate] = store?.cnpj
+      ? await tx
+          .select({ id: storeCertificates.id })
+          .from(storeCertificates)
+          .where(
+            and(
+              eq(storeCertificates.storeId, auth.storeId),
+              isNull(storeCertificates.deactivatedAt),
+              eq(storeCertificates.cnpj, store.cnpj),
+              lte(storeCertificates.validFrom, sql`now()`),
+              sql`${storeCertificates.validTo} > now()`,
+            ),
+          )
+          .limit(1)
+      : [];
     if (
       store?.fiscalStatus !== 'complete' ||
       !store.cnpj ||
       !store.stateRegistration ||
-      !store.uf
+      !store.uf ||
+      !certificate
     ) {
       throw new UnprocessableEntityException(
         'Complete o cadastro fiscal da empresa (CNPJ, inscrição estadual e certificado digital) para emitir nota',

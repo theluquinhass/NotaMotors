@@ -18,6 +18,7 @@ import { AppLayout } from '../components/app-layout';
 import { Field } from '../components/field';
 import { applyServerErrors } from '../components/form-errors';
 import { SelectField } from '../components/select-field';
+import { CertificateSection } from './company-certificate-section';
 
 export const FISCAL_KEY = ['stores', 'current', 'fiscal'] as const;
 
@@ -25,7 +26,7 @@ const CHECKLIST_LABELS: Record<keyof FiscalChecklist, string> = {
   cnpj: 'CNPJ',
   stateRegistration: 'Inscrição estadual',
   regime: 'Regime tributário',
-  certificate: 'Certificado digital (em breve)',
+  certificate: 'Certificado digital (A1)',
 };
 
 function Checklist({ checklist }: { checklist: FiscalChecklist }) {
@@ -101,66 +102,69 @@ export function CompanyPage({ me }: { me: MeResponse }) {
       {fiscal.isPending ? <p role="status">Carregando…</p> : null}
       {fiscal.data ? (
         <div className="two-columns">
-          <form className="card" onSubmit={onSubmit} noValidate>
-            {!isOwner ? (
-              <p className="notice">Só o dono da loja pode alterar estes dados.</p>
-            ) : null}
-            <fieldset disabled={!isOwner || isSubmitting}>
-              <Field
-                label="CNPJ"
-                placeholder="00.000.000/0000-00"
-                hint="Aceita o CNPJ novo, com letras"
-                autoCapitalize="characters"
-                registration={register('cnpj')}
-                error={errors.cnpj}
-              />
-              <Field
-                label="Inscrição estadual"
-                autoCapitalize="characters"
-                registration={register('stateRegistration')}
-                error={errors.stateRegistration}
-              />
-              <SelectField
-                label="Estado (UF)"
-                placeholder="Escolha o estado"
-                options={UFS.map((uf) => ({ value: uf, label: uf }))}
-                registration={register('uf')}
-                error={errors.uf}
-              />
-              <SelectField
-                label="Regime tributário"
-                placeholder="Escolha o regime"
-                options={(['simples', 'regular'] as const).map((r) => ({
-                  value: r,
-                  label: TAX_REGIME_LABELS[r],
-                }))}
-                registration={register('regime')}
-                error={errors.regime}
-              />
-              <Field
-                label="Neste regime desde"
-                type="date"
-                hint="Na troca de regime, o anterior termina nesta data"
-                registration={register('regimeValidFrom')}
-                error={errors.regimeValidFrom}
-              />
-              {errors.root ? (
-                <p className="form-error" role="alert">
-                  {errors.root.message}
-                </p>
+          <div className="stack">
+            <form className="card" onSubmit={onSubmit} noValidate>
+              {!isOwner ? (
+                <p className="notice">Só o dono da loja pode alterar estes dados.</p>
               ) : null}
-              {saved && !isDirty ? (
-                <p className="form-success" role="status">
-                  Dados salvos.
-                </p>
-              ) : null}
-              {isOwner ? (
-                <button type="submit" className="button primary">
-                  {isSubmitting ? 'Salvando…' : 'Salvar'}
-                </button>
-              ) : null}
-            </fieldset>
-          </form>
+              <fieldset disabled={!isOwner || isSubmitting}>
+                <Field
+                  label="CNPJ"
+                  placeholder="00.000.000/0000-00"
+                  hint="Aceita o CNPJ novo, com letras"
+                  autoCapitalize="characters"
+                  registration={register('cnpj')}
+                  error={errors.cnpj}
+                />
+                <Field
+                  label="Inscrição estadual"
+                  autoCapitalize="characters"
+                  registration={register('stateRegistration')}
+                  error={errors.stateRegistration}
+                />
+                <SelectField
+                  label="Estado (UF)"
+                  placeholder="Escolha o estado"
+                  options={UFS.map((uf) => ({ value: uf, label: uf }))}
+                  registration={register('uf')}
+                  error={errors.uf}
+                />
+                <SelectField
+                  label="Regime tributário"
+                  placeholder="Escolha o regime"
+                  options={(['simples', 'regular'] as const).map((r) => ({
+                    value: r,
+                    label: TAX_REGIME_LABELS[r],
+                  }))}
+                  registration={register('regime')}
+                  error={errors.regime}
+                />
+                <Field
+                  label="Neste regime desde"
+                  type="date"
+                  hint="Na troca de regime, o anterior termina nesta data"
+                  registration={register('regimeValidFrom')}
+                  error={errors.regimeValidFrom}
+                />
+                {errors.root ? (
+                  <p className="form-error" role="alert">
+                    {errors.root.message}
+                  </p>
+                ) : null}
+                {saved && !isDirty ? (
+                  <p className="form-success" role="status">
+                    Dados salvos.
+                  </p>
+                ) : null}
+                {isOwner ? (
+                  <button type="submit" className="button primary">
+                    {isSubmitting ? 'Salvando…' : 'Salvar'}
+                  </button>
+                ) : null}
+              </fieldset>
+            </form>
+            <CertificateSection fiscal={fiscal.data} isOwner={isOwner} queryKey={FISCAL_KEY} />
+          </div>
           <Checklist checklist={fiscal.data.checklist} />
         </div>
       ) : null}

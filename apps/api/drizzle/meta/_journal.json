@@ -85,6 +85,13 @@
       "when": 1796835497770,
       "tag": "0011_renave_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796864878582,
+      "tag": "0012_store_certificates",
+      "breakpoints": true
     }
   ]
 }

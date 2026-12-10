@@ -11,3 +11,4 @@ export * from './stock.js';
 export * from './sales.js';
 export * from './store-invites.js';
 export * from './invoice-issuances.js';
+export * from './store-certificates.js';

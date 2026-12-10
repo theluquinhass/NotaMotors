@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isValidCnpj, normalizeCnpj } from './cnpj.js';
+import type { StoreCertificateSummary } from './store-certificate.js';
 
 export const UFS = [
   'AC',
@@ -76,7 +77,10 @@ export const storeFiscalInputSchema = z.object({
 
 export type StoreFiscalInput = z.infer<typeof storeFiscalInputSchema>;
 
-/** O que falta para a loja poder emitir nota (o certificado digital chega no marco 2). */
+/**
+ * O que falta para a loja poder emitir nota. `certificate`: certificado A1 ativo, dentro da
+ * validade e do mesmo CNPJ da empresa.
+ */
 export interface FiscalChecklist {
   cnpj: boolean;
   stateRegistration: boolean;
@@ -93,4 +97,6 @@ export interface StoreFiscalResponse {
   fiscalStatus: 'incomplete' | 'complete';
   regime: { regime: TaxRegime; validFrom: string } | null;
   checklist: FiscalChecklist;
+  /** Certificado digital A1 ativo (ou o último enviado, mesmo vencido); null se não houver. */
+  certificate: StoreCertificateSummary | null;
 }

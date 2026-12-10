@@ -95,6 +95,7 @@ Loja sem cadastro fiscal completo usa estoque e vendas, mas não emite nota.
 - `sales` (pronta, migração `0008`): entrada de estoque, comprador, quem vendeu (`salesperson_user_id`, FK composta para `memberships`), data, preço, status (`draft` | `confirmed` | `cancelled`), `external_invoice_key` (nota emitida fora até o marco 2). No máximo uma venda em aberto (rascunho ou confirmada) por entrada. Confirmar exige comprador com CPF/CNPJ e soma dos pagamentos = preço. Cancelar confirmada: só o dono; com troca, bloqueado no marco 1.
 - `sale_payments` (pronta, `0008`): forma (pix, dinheiro, financiamento, cartão, transferência, `trade_in`) e valor; `trade_in` guarda o veículo e o km no rascunho e aponta para a nova `acquisition` depois de confirmar.
 - `acquisitions`, dados do RENAVE (migração `0011`, opcionais): CRV e código de segurança (só o dono vê; criptografar junto com o certificado A1), assinatura do vendedor (eletrônica com data e hora, ou firma com data), identificação prévia ou vistoria. Edição só do dono e antes da venda. Lista do que falta: `renaveChecklist` em `packages/shared`.
+- `store_certificates` (migração `0012`): certificado A1 da loja. Guarda titular, CNPJ, série, impressão digital e validade; `.pfx` e senha criptografados (AES-256-GCM, `SecretBox` em `apps/api/src/crypto/secret-box.ts`, chave em `CERTIFICATE_ENCRYPTION_KEY`). Um ativo por loja; o desativado perde o arquivo e a senha. Recusa senha errada, vencido e CNPJ diferente do da loja. Envio e remoção só do dono. A emissão confere o certificado na hora.
 - `invoice_issuances` (migração `0010`): pedido de NF-e por venda confirmada; referência única enviada ao provedor; um pedido ativo por venda; webhook acha a loja pela função `app_issuance_store_by_reference`. Serviço `InvoiceIssuanceService` (sem rota pública ainda), emissor falso e regras pendentes por padrão.
 - `files`: referência a objetos no S3.
 - Todas as tabelas: `store_id`, FKs compostas `(store_id, id)`, `created_at`, `updated_at`, `created_by`.
@@ -128,7 +129,7 @@ Regras do teste grátis:
 - Ao vencer, bloqueia o dashboard, mas os dados ficam guardados.
 - A loja piloto é liberada manualmente (`manual_grant`), sem pagar.
 
-Quem pode emitir nota (conferido no servidor): assinatura ativa **e** cadastro fiscal completo (CNPJ, IE e certificado digital).
+Quem pode emitir nota (conferido no servidor): assinatura ativa **e** cadastro fiscal completo (CNPJ, IE e certificado digital). `fiscal_status` é recalculado a cada alteração dos dados fiscais ou do certificado.
 
 Regras de implementação:
 
@@ -180,7 +181,7 @@ Contexto conferido em 26/11/2026 (reconferir antes de cada entrega):
 
 ## Pendências
 
-- Certificado A1 para o teste de homologação: ainda sem definição.
+- Certificado A1 para o teste de homologação: o envio já existe no app (09/12/2026); falta o certificado real da loja piloto.
 - Estado piloto: **Rio Grande do Norte (Parelhas)**, decidido em 01/12/2026. NF-e do RN é autorizada pela SVRS.
 - RENAVE: a loja piloto **não aderiu** (01/12/2026) e o prazo venceu em ~28/09/2026, sem prorrogação achada. Integradora a escolher: candidatas IntegraRenave, Renavix e Renave Fácil, nenhuma com autorização comprovada; perguntas prontas em `docs/renave.md`.
 - API fiscal: recomendação **Focus NFe** (`docs/api-fiscal.md`), a confirmar com o suporte (idempotência do `ref`, homologação no plano). As duas candidatas exigem certificado A1 até em homologação.
