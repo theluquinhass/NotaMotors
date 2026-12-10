@@ -1,5 +1,24 @@
 # Progresso
 
+## 09/12/2026 · Sessão 33 · Nota de entrada editável depois da compra
+
+**Horas:** ≈ 0,5 h (ajustar com o tempo real)
+
+**Bloco:** Estoque (dados do RENAVE). Sem mudança no modelo de dados.
+
+**Feito**
+
+- Falha achada na conferência no navegador: a nota de entrada é item da lista do RENAVE, mas só podia ser informada na entrada por compra.
+- `stockDocumentsInputSchema` (`packages/shared/src/stock.ts`): nota de entrada (chave, número, série, emitente) + dados do RENAVE, com as mesmas regras. `PUT /api/stock/:id/documents` passou a usar esse schema; continua só do dono e antes da venda.
+- Formulário "Dados para o RENAVE" no detalhe do estoque com a seção "Nota de entrada".
+- Testes: API (nota preenchida depois e chave inválida) e tela (preencher a nota, lista passa de 5 para 4 itens).
+- Conferido no navegador com as contas de dono e de vendedor: preenchimento, código mascarado com "Mostrar", vendedor sem o código e sem editar.
+- A API local caía ao subir porque o `dist` de `@notamotors/fiscal` estava desatualizado em relação ao `invoices.module.ts`, que já importa o `FocusNfeIssuer`. Resolvido com `pnpm --filter @notamotors/fiscal build`. O `pnpm dev` compila os pacotes só ao iniciar: rodar de novo depois de mudar `packages/*`.
+
+**Próximo passo**
+
+Despesas fixas (lucro líquido) ou configurar a publicação (Fly.io + Neon).
+
 ## 09/12/2026 · Sessão 31 · Estudo de preço
 
 **Horas:** ≈ 0,5 h (ajustar com o tempo real)

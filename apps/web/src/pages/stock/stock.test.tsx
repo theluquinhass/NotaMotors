@@ -566,6 +566,11 @@ describe('RENAVE documents', () => {
 
     expect(await screen.findByText('Tudo pronto para o registro no RENAVE.')).toBeTruthy();
     expect(calls.find((c) => c.key === `PUT /stock/${ENTRY_ID}/documents`)?.body).toEqual({
+      // A nota de entrada já salva vai junto (o PUT substitui tudo).
+      invoiceKey: '52060433009911002506550120000007800267301615',
+      invoiceNumber: '780',
+      invoiceSeries: '1',
+      invoiceIssuer: 'store',
       crvNumber: '01234567890',
       crvSecurityCode: '98765432101',
       sellerSignatureKind: 'electronic',
@@ -573,6 +578,41 @@ describe('RENAVE documents', () => {
       entryCheckKind: 'inspection',
       entryCheckReference: 'LAUDO-0001',
       entryCheckOn: '2026-11-21',
+    });
+  });
+
+  it('fills in the entry invoice after the purchase', async () => {
+    const noInvoice = entry({
+      acquisition: {
+        ...entry().acquisition!,
+        invoiceKey: null,
+        invoiceNumber: null,
+        invoiceSeries: null,
+        invoiceIssuer: null,
+      },
+    });
+    const calls = mockApi({
+      ...ME,
+      [`GET /stock/${ENTRY_ID}`]: { status: 200, body: noInvoice },
+      [`PUT /stock/${ENTRY_ID}/documents`]: { status: 200, body: entry() },
+      'GET /stock?status=open&q=&page=1': { status: 200, body: list([]) },
+    });
+    renderApp(`/app/estoque/${ENTRY_ID}`);
+    expect(await screen.findByText('Faltam 5 itens para o registro no RENAVE.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Preencher dados' }));
+    fill('Chave de acesso', '5206 0433 0099 1100 2506 5501 2000 0007 8002 6730 1615');
+    fill('Número', '780');
+    fill('Série', '1');
+    fill('Quem emitiu', 'store');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar dados' }));
+
+    expect(await screen.findByText('Faltam 4 itens para o registro no RENAVE.')).toBeTruthy();
+    expect(calls.find((c) => c.key === `PUT /stock/${ENTRY_ID}/documents`)?.body).toMatchObject({
+      invoiceKey: '52060433009911002506550120000007800267301615',
+      invoiceNumber: '780',
+      invoiceSeries: '1',
+      invoiceIssuer: 'store',
+      crvNumber: null,
     });
   });
 

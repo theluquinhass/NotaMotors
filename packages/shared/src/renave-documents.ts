@@ -58,63 +58,73 @@ const optionalString = z
   .nullish()
   .transform((v) => (v ? v : null));
 
-export const renaveDocumentsInputSchema = z
-  .object({
-    crvNumber: optionalDigits('Número do CRV inválido (só números)'),
-    crvSecurityCode: optionalDigits('Código de segurança inválido (só números)'),
-    sellerSignatureKind: optionalEnum(SELLER_SIGNATURE_KINDS, 'Forma de assinatura inválida'),
-    /** Firma reconhecida: "AAAA-MM-DD". Eletrônica: "AAAA-MM-DDTHH:MM", hora do Brasil. */
-    sellerSignedAt: optionalString,
-    entryCheckKind: optionalEnum(ENTRY_CHECK_KINDS, 'Tipo de conferência inválido'),
-    entryCheckReference: z
-      .string()
-      .trim()
-      .max(60, { error: 'Máximo de 60 caracteres' })
-      .nullish()
-      .transform((v) => (v ? v : null)),
-    entryCheckOn: optionalString,
-  })
-  .superRefine((v, ctx) => {
-    if (v.sellerSignatureKind && !v.sellerSignedAt) {
+/** Campos do RENAVE; reaproveitados no formulário que também tem a nota de entrada. */
+export const renaveDocumentsShape = {
+  crvNumber: optionalDigits('Número do CRV inválido (só números)'),
+  crvSecurityCode: optionalDigits('Código de segurança inválido (só números)'),
+  sellerSignatureKind: optionalEnum(SELLER_SIGNATURE_KINDS, 'Forma de assinatura inválida'),
+  /** Firma reconhecida: "AAAA-MM-DD". Eletrônica: "AAAA-MM-DDTHH:MM", hora do Brasil. */
+  sellerSignedAt: optionalString,
+  entryCheckKind: optionalEnum(ENTRY_CHECK_KINDS, 'Tipo de conferência inválido'),
+  entryCheckReference: z
+    .string()
+    .trim()
+    .max(60, { error: 'Máximo de 60 caracteres' })
+    .nullish()
+    .transform((v) => (v ? v : null)),
+  entryCheckOn: optionalString,
+};
+
+type RenaveDocumentsParsed = {
+  [K in keyof typeof renaveDocumentsShape]: z.output<(typeof renaveDocumentsShape)[K]>;
+};
+
+/** Regras entre campos (assinatura com data no formato certo; vistoria com tipo). */
+export function refineRenaveDocuments(v: RenaveDocumentsParsed, ctx: z.RefinementCtx): void {
+  if (v.sellerSignatureKind && !v.sellerSignedAt) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['sellerSignedAt'],
+      message:
+        v.sellerSignatureKind === 'electronic'
+          ? 'Informe a data e a hora da assinatura'
+          : 'Informe a data do reconhecimento de firma',
+    });
+  }
+  if (v.sellerSignedAt) {
+    if (!v.sellerSignatureKind) {
       ctx.addIssue({
         code: 'custom',
-        path: ['sellerSignedAt'],
-        message:
-          v.sellerSignatureKind === 'electronic'
-            ? 'Informe a data e a hora da assinatura'
-            : 'Informe a data do reconhecimento de firma',
+        path: ['sellerSignatureKind'],
+        message: 'Escolha como o vendedor assinou',
       });
-    }
-    if (v.sellerSignedAt) {
-      if (!v.sellerSignatureKind) {
+    } else {
+      const pattern = v.sellerSignatureKind === 'electronic' ? ISO_DATE_TIME : ISO_DATE;
+      if (!pattern.test(v.sellerSignedAt) || !isRealDateTime(v.sellerSignedAt)) {
         ctx.addIssue({
           code: 'custom',
-          path: ['sellerSignatureKind'],
-          message: 'Escolha como o vendedor assinou',
+          path: ['sellerSignedAt'],
+          message:
+            v.sellerSignatureKind === 'electronic' ? 'Data e hora inválidas' : 'Data inválida',
         });
-      } else {
-        const pattern = v.sellerSignatureKind === 'electronic' ? ISO_DATE_TIME : ISO_DATE;
-        if (!pattern.test(v.sellerSignedAt) || !isRealDateTime(v.sellerSignedAt)) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['sellerSignedAt'],
-            message:
-              v.sellerSignatureKind === 'electronic' ? 'Data e hora inválidas' : 'Data inválida',
-          });
-        }
       }
     }
-    if (v.entryCheckOn && (!ISO_DATE.test(v.entryCheckOn) || !isRealDateTime(v.entryCheckOn))) {
-      ctx.addIssue({ code: 'custom', path: ['entryCheckOn'], message: 'Data inválida' });
-    }
-    if ((v.entryCheckReference || v.entryCheckOn) && !v.entryCheckKind) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['entryCheckKind'],
-        message: 'Escolha se foi identificação prévia ou vistoria',
-      });
-    }
-  });
+  }
+  if (v.entryCheckOn && (!ISO_DATE.test(v.entryCheckOn) || !isRealDateTime(v.entryCheckOn))) {
+    ctx.addIssue({ code: 'custom', path: ['entryCheckOn'], message: 'Data inválida' });
+  }
+  if ((v.entryCheckReference || v.entryCheckOn) && !v.entryCheckKind) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['entryCheckKind'],
+      message: 'Escolha se foi identificação prévia ou vistoria',
+    });
+  }
+}
+
+export const renaveDocumentsInputSchema = z
+  .object(renaveDocumentsShape)
+  .superRefine(refineRenaveDocuments);
 
 export type RenaveDocumentsFormValues = z.input<typeof renaveDocumentsInputSchema>;
 export type RenaveDocumentsInput = z.infer<typeof renaveDocumentsInputSchema>;

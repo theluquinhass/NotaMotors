@@ -1,18 +1,22 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   ENTRY_CHECK_KIND_LABELS,
+  INVOICE_ISSUER_LABELS,
+  INVOICE_ISSUERS,
   renaveChecklist,
-  renaveDocumentsInputSchema,
   SELLER_SIGNATURE_KIND_LABELS,
-  type RenaveDocumentsFormValues,
-  type RenaveDocumentsInput,
+  stockDocumentsInputSchema,
   type RenaveDocumentsResponse,
+  type StockDocumentsFormValues,
+  type StockDocumentsInput,
   type StockEntryDetailResponse,
 } from '@notamotors/shared';
 import { useState, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { api } from '../../api/client';
+import { Field } from '../../components/field';
 import { applyServerErrors } from '../../components/form-errors';
+import { SelectField } from '../../components/select-field';
 import { formatDate } from '../../format';
 import { RenaveFields, renaveToForm } from './renave-fields';
 
@@ -55,15 +59,22 @@ function DocumentsForm({
   onSaved: (data: StockEntryDetailResponse) => void;
   onCancel: () => void;
 }) {
+  const a = entry.acquisition!;
   const {
     register,
     handleSubmit,
     setError,
     control,
     formState: { errors, isSubmitting },
-  } = useForm<RenaveDocumentsFormValues, unknown, RenaveDocumentsInput>({
-    resolver: zodResolver(renaveDocumentsInputSchema),
-    defaultValues: renaveToForm(entry.acquisition!.documents),
+  } = useForm<StockDocumentsFormValues, unknown, StockDocumentsInput>({
+    resolver: zodResolver(stockDocumentsInputSchema),
+    defaultValues: {
+      invoiceKey: a.invoiceKey ?? '',
+      invoiceNumber: a.invoiceNumber ?? '',
+      invoiceSeries: a.invoiceSeries ?? '',
+      invoiceIssuer: a.invoiceIssuer ?? '',
+      ...renaveToForm(a.documents),
+    },
   });
   const signatureKind = useWatch({ control, name: 'sellerSignatureKind' });
 
@@ -83,6 +94,36 @@ function DocumentsForm({
   return (
     <form className="subform" onSubmit={onSubmit} noValidate aria-label="Dados para o RENAVE">
       <fieldset disabled={isSubmitting}>
+        <h3>Nota de entrada</h3>
+        <div className="grid-3">
+          <Field
+            label="Chave de acesso"
+            inputMode="numeric"
+            hint="44 números"
+            registration={register('invoiceKey')}
+            error={errors.invoiceKey}
+          />
+          <Field
+            label="Número"
+            inputMode="numeric"
+            registration={register('invoiceNumber')}
+            error={errors.invoiceNumber}
+          />
+          <Field
+            label="Série"
+            inputMode="numeric"
+            registration={register('invoiceSeries')}
+            error={errors.invoiceSeries}
+          />
+          <SelectField
+            label="Quem emitiu"
+            placeholder="Não informado"
+            options={INVOICE_ISSUERS.map((i) => ({ value: i, label: INVOICE_ISSUER_LABELS[i] }))}
+            registration={register('invoiceIssuer')}
+            error={errors.invoiceIssuer}
+          />
+        </div>
+        <h3>Documento do veículo e conferência</h3>
         <RenaveFields
           register={(name) => register(name)}
           errors={errors}

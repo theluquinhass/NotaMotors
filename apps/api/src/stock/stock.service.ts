@@ -10,6 +10,7 @@ import {
   moneyToDecimal,
   sellerFiscalType,
   type RenaveDocumentsInput,
+  type StockDocumentsInput,
   STOCK_PAGE_SIZE,
   type AcquisitionResponse,
   type PreparationCostInput,
@@ -650,11 +651,14 @@ export class StockService {
     });
   }
 
-  /** Documentos do RENAVE da compra (ou troca) desta entrada. Substitui todos de uma vez. */
+  /**
+   * Nota de entrada e documentos do RENAVE da compra (ou troca) desta entrada.
+   * Substitui todos de uma vez.
+   */
   updateDocuments(
     auth: AuthContext,
     entryId: string,
-    input: RenaveDocumentsInput,
+    input: StockDocumentsInput,
   ): Promise<StockEntryDetailResponse> {
     requireOwner(auth, 'preencher os dados do RENAVE');
     if (!isUuid(entryId)) throw new NotFoundException(NOT_FOUND);
@@ -663,7 +667,13 @@ export class StockService {
       await checkDocumentDates(tx, input, '');
       const [updated] = await tx
         .update(acquisitions)
-        .set(documentValues(input, this.box, auth.storeId, entryId))
+        .set({
+          invoiceKey: input.invoiceKey,
+          invoiceNumber: input.invoiceNumber,
+          invoiceSeries: input.invoiceSeries,
+          invoiceIssuer: input.invoiceIssuer,
+          ...documentValues(input, this.box, auth.storeId, entryId),
+        })
         .where(and(eq(acquisitions.storeId, auth.storeId), eq(acquisitions.stockEntryId, entryId)))
         .returning({ id: acquisitions.id });
       if (!updated) throw new NotFoundException(NOT_FOUND);

@@ -675,6 +675,31 @@ describe('stock (purchase entry)', () => {
       expect(cleared.json.acquisition!.documents.sellerSignatureKind).toBeNull();
     });
 
+    it('the entry invoice can be filled in later too (it is a RENAVE item)', async () => {
+      const { browser, entry } = await inStock();
+      expect(entry.acquisition!.invoiceKey).toBeNull();
+
+      const { res, json } = await putDocuments(browser, entry.id, {
+        invoiceKey: '5206 0433 0099 1100 2506 5501 2000 0007 8002 6730 1615',
+        invoiceNumber: '780',
+        invoiceSeries: '1',
+        invoiceIssuer: 'store',
+        crvNumber: '555',
+      });
+      expect(res.status).toBe(200);
+      expect(json.acquisition).toMatchObject({
+        invoiceKey: '52060433009911002506550120000007800267301615',
+        invoiceNumber: '780',
+        invoiceSeries: '1',
+        invoiceIssuer: 'store',
+        documents: { crvNumber: '555' },
+      });
+
+      const bad = await putDocuments(browser, entry.id, { invoiceKey: '123' });
+      expect(bad.res.status).toBe(400);
+      expect(bad.json.fields?.invoiceKey).toEqual(['Chave da nota inválida (44 números)']);
+    });
+
     it('validates: 400 for the body, 422 for dates in the future', async () => {
       const { browser, entry } = await inStock();
       const bad = await putDocuments(browser, entry.id, {

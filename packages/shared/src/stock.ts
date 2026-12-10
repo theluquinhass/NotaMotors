@@ -4,7 +4,9 @@ import { isValidNfeKey, normalizeNfeKey } from './nfe-key.js';
 import type { PartyResponse } from './parties.js';
 import {
   EMPTY_RENAVE_DOCUMENTS,
+  refineRenaveDocuments,
   renaveDocumentsInputSchema,
+  renaveDocumentsShape,
   type RenaveDocumentsResponse,
 } from './renave-documents.js';
 import type { TaxRegime } from './store-fiscal.js';
@@ -126,6 +128,35 @@ const uuidSchema = (message: string) =>
       error: message,
     });
 
+/** Nota de entrada: opcional na compra, completada depois pelo dono. */
+const invoiceFields = {
+  invoiceKey: z
+    .string()
+    .transform(normalizeNfeKey)
+    .refine((v) => v === '' || isValidNfeKey(v), { error: 'Chave da nota inválida (44 números)' })
+    .transform((v) => (v === '' ? null : v))
+    .nullish()
+    .transform((v) => v ?? null),
+  invoiceNumber: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,9})?$/, { error: 'Número da nota inválido' })
+    .transform((v) => (v === '' ? null : v))
+    .nullish()
+    .transform((v) => v ?? null),
+  invoiceSeries: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,3})?$/, { error: 'Série inválida' })
+    .transform((v) => (v === '' ? null : v))
+    .nullish()
+    .transform((v) => v ?? null),
+  invoiceIssuer: z
+    .union([z.literal(''), z.enum(INVOICE_ISSUERS, { error: 'Emitente inválido' })])
+    .nullish()
+    .transform((v) => (v ? v : null)),
+};
+
 /**
  * Entrada no estoque por compra. O veículo é um já cadastrado (`vehicleId`) ou novo (`vehicle`),
  * nunca os dois.
@@ -146,31 +177,7 @@ export const stockPurchaseInputSchema = z
       .min(0, { error: 'Quilometragem inválida' })
       .max(9_999_999, { error: 'Quilometragem inválida' }),
     askingPrice: optionalPositiveMoney('Preço anunciado inválido'),
-    invoiceKey: z
-      .string()
-      .transform(normalizeNfeKey)
-      .refine((v) => v === '' || isValidNfeKey(v), { error: 'Chave da nota inválida (44 números)' })
-      .transform((v) => (v === '' ? null : v))
-      .nullish()
-      .transform((v) => v ?? null),
-    invoiceNumber: z
-      .string()
-      .trim()
-      .regex(/^(\d{1,9})?$/, { error: 'Número da nota inválido' })
-      .transform((v) => (v === '' ? null : v))
-      .nullish()
-      .transform((v) => v ?? null),
-    invoiceSeries: z
-      .string()
-      .trim()
-      .regex(/^(\d{1,3})?$/, { error: 'Série inválida' })
-      .transform((v) => (v === '' ? null : v))
-      .nullish()
-      .transform((v) => v ?? null),
-    invoiceIssuer: z
-      .union([z.literal(''), z.enum(INVOICE_ISSUERS, { error: 'Emitente inválido' })])
-      .nullish()
-      .transform((v) => (v ? v : null)),
+    ...invoiceFields,
     notes: optionalText(2000),
     /** Dados do RENAVE (CRV, assinatura, vistoria): opcionais na entrada, completados depois. */
     documents: renaveDocumentsInputSchema.nullish().transform((v) => v ?? EMPTY_RENAVE_DOCUMENTS),
@@ -191,6 +198,17 @@ export const stockPurchaseInputSchema = z
       });
     }
   });
+
+/**
+ * Documentos da compra que o dono completa depois da entrada: nota de entrada e dados do
+ * RENAVE (CRV, assinatura do vendedor, vistoria). Substitui todos de uma vez.
+ */
+export const stockDocumentsInputSchema = z
+  .object({ ...invoiceFields, ...renaveDocumentsShape })
+  .superRefine(refineRenaveDocuments);
+
+export type StockDocumentsFormValues = z.input<typeof stockDocumentsInputSchema>;
+export type StockDocumentsInput = z.infer<typeof stockDocumentsInputSchema>;
 
 const optionalNote = optionalText(500);
 

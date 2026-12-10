@@ -12,13 +12,13 @@ import {
 } from '@nestjs/common';
 import {
   preparationCostInputSchema,
-  renaveDocumentsInputSchema,
   STOCK_FILTERS,
   stockPurchaseInputSchema,
   stockReleaseInputSchema,
   stockReserveInputSchema,
+  stockDocumentsInputSchema,
   type PreparationCostInput,
-  type RenaveDocumentsInput,
+  type StockDocumentsInput,
   type StockEntryDetailResponse,
   type StockFilter,
   type StockListResponse,
@@ -96,7 +96,7 @@ export class StockController {
   updateDocuments(
     @CurrentAuth() auth: AuthContext,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(renaveDocumentsInputSchema)) body: RenaveDocumentsInput,
+    @Body(new ZodValidationPipe(stockDocumentsInputSchema)) body: StockDocumentsInput,
   ): Promise<StockEntryDetailResponse> {
     return this.stock.updateDocuments(auth, id, body);
   }
